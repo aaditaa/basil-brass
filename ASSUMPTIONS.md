@@ -1,0 +1,59 @@
+# Assumptions and judgement calls
+
+Where the brief was ambiguous, these are the choices the system makes. Each one is implemented in code and, where it affects the headcount, covered by a test.
+
+## Scope
+
+1. **The original brief was not available while building.** The build follows the build prompt (sections 1-16), which summarises the brief. If the full brief contradicts anything here, the brief wins and this file should be updated.
+2. **The caterer is never contacted.** The owner wants the caterer to get the number, but the constraints forbid the system from sending it. The constraint wins: the host receives `[EV-01] Final headcount` and forwards it. The app has no caterer address field at all.
+3. **The final paragraph of the brief is cut off mid-sentence.** We assume it says that a bad file means no guest is ever emailed and the host gets one error email naming each problem by sheet, row and column. That is what the app does.
+4. **Email is simulated.** Every email is built and returned in `outbox[]` (and shown in the UI) but not delivered. Nothing needs a verified sending domain. Real delivery would add a mailer behind `lib/templates.ts`.
+
+## Timing (simulated clock)
+
+5. The whole RSVP window runs inside one request. Minute 0 is the upload. The clock is a pure function of the input.
+6. Reminder *k* (k = 1, 2) is sent at minute `k × reminder_gap_minutes` **only if that minute is strictly before** `rsvp_window_minutes`. At most two reminders, ever.
+7. Replies arriving at the same minute as a reminder are processed **before** that reminder, so a guest who replies at minute 15 is not reminded at minute 15.
+8. A reply with `at_minute` **equal** to the window close is on time; `at_minute > rsvp_window_minutes` is late (`W_LATE_REPLY`, recorded, not counted).
+9. A reply with no `at_minute` is treated as arriving at minute 1, kept in array order. Negative minutes become 0.
+10. `clock: "real"` is accepted and stamps every timeline entry and email with a wall-clock time (`at`, `scheduled_for`), but no background scheduler is deployed; the run is still computed in one request. Nothing is graded on real-time mode.
+
+## Understanding replies
+
+11. **Latest in-window reply wins.** A guest who declines and later says yes is ATTENDING. Their seat priority is the minute they (most recently) became attending.
+12. **A declined guest is never emailed again** by the system (no reminder, no clarification, no waitlist mail), even if they later change their mind.
+13. **Opt-out is permanent for email** (no further mail of any kind) and counts as DECLINED. If an opted-out guest later replies clearly, that reply still updates attendance, but they are never emailed again.
+14. **Unclear replies:** the first unclear reply gets exactly one clarifying email, sent at the minute the reply arrived (if before close). A second unclear reply, or no reply to the clarification, means **not attending, reported as DECLINED** (the four allowed statuses have no UNCLEAR). An unclear reply arriving at the close minute cannot be clarified and is DECLINED.
+15. An unclear follow-up from an ATTENDING guest that only adds dietary information ("also, I'm vegetarian") updates dietary needs and keeps the seat. An empty follow-up after a clear answer is ignored.
+16. An **empty-string reply** counts as an unclear reply (it gets the one clarification).
+17. "Maybe", "let me check", "probably", "depends", "shayad", "pata nahi" are UNCLEAR, never ATTENDING.
+18. Plus-ones are clamped to 0-10 (`W_PLUS_ONES_CLAMPED`). Unspecified plural companions ("bringing my kids") count as 2 and are sent to the model when one is configured.
+19. **Dietary counts are per attending party, once per code.** "Bringing my wife, she's vegetarian" counts VEGETARIAN 1. Only seated (ATTENDING) parties are counted. NONE is never printed.
+
+## Seating
+
+20. **Strict priority** (default, `seating_policy: "strict"`): VIPs first in reply order, then everyone else in reply order; the first party that does not fit is waitlisted **and so is everyone after it**, even if a later smaller party would fit. `seating_policy: "fill"` lets later smaller parties take remaining seats. Ties in reply minute are broken by Guests-sheet order.
+21. A party is never split. A party larger than the whole venue is waitlisted with `W_CAPACITY_EXCEEDED`.
+22. Waitlisted guests are emailed at close with their position (unless they opted out). WAITLISTED guests count 0.
+23. A VIP who never replied is NO_REPLY, not counted, and escalated to the host at close. A VIP who replied unclearly is DECLINED, not escalated (they did reply).
+
+## Input
+
+24. **Required columns:** Guests: `guest_id`, `name`, `email`. Event: `event_id`, `venue_capacity`, `host_email`, `reminder_gap_minutes`, `rsvp_window_minutes`. `event_name` defaults to the event id. A missing `vip` column means nobody is VIP (`W_VIP_UNPARSED` with no row).
+25. A blank `event_id` value is `E_MISSING_COLUMN` and the error email subject is `[UNKNOWN] Cannot process guest list`.
+26. A row with a missing guest_id, invalid email, duplicate id or duplicate email is **skipped** (the guest cannot be addressed or would be double-emailed) and named in a warning. A missing name is defaulted from the email local part. Skipped rows do not appear in the host email.
+27. Guest ids are matched case-insensitively; emails are trimmed and lower-cased; `Name <a@b.com>` and `mailto:` forms are accepted.
+28. `venue_capacity` must be a whole number 1-100,000 (`"60"` and `60.0` are fine; `"sixty"` is `E_BAD_CAPACITY`). Windows may be fractional minutes but must be positive.
+29. **CSV** can carry both tables either as sections (a line reading `Guests`, its table, a line reading `Event`, its table) or as one flat table with event columns filled on the first row. Delimiter (`,` `;` tab `|`) is auto-detected. Options for a CSV body go in the query string (`?deterministic=true`).
+30. **Legacy binary `.xls`** (Excel 97-2003) is rejected with `E_BAD_FORMAT` and a "re-save as .xlsx" message: the stack forbids SheetJS and ExcelJS cannot read BIFF. A `.xls` that is really text (tab-delimited export) is parsed as CSV.
+31. A JSON body that is an **array** is read as the guest list (it has no event, so it returns `E_MISSING_SHEET` naming the Event sheet). A one-element array wrapping a full body is unwrapped.
+32. The event may be given as key/value rows (`event_id | EV-01` down a column) as well as a header row.
+33. **Upload size on Vercel:** the platform rejects request bodies over ~4.5 MB before the function runs, so a 5 MB+ upload to the deployed URL gets Vercel's `413` rather than our `E_FILE_TOO_LARGE` JSON. Locally and for anything that reaches the function, `E_FILE_TOO_LARGE` is returned.
+
+## AI
+
+34. The model only classifies replies and writes guest-facing body copy. Subjects, facts (positions, deadlines), the host email, escalations and error emails are always code-built.
+35. One classification call per run, batching every reply the rules could not settle. One copy call per event, cached in memory.
+36. On any AI failure (no key, 401/403, 429 after one retry, 5xx after one retry, timeout, invalid JSON, schema mismatch), classification falls back to the rules, copy falls back to templates, `meta.ai_used` is false, `meta.fallback_reason` says why, `W_AI_FALLBACK` is added, and the response is still HTTP 200 with a complete headcount.
+37. `deterministic: true` skips the model entirely; `meta.fallback_reason` is `"deterministic_mode"` and no `W_AI_FALLBACK` warning is added (it is intentional).
+38. Unexpected server errors are returned as HTTP 400 JSON with `error_code: "E_INTERNAL"` so no request ever returns 500.
