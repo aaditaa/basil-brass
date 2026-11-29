@@ -79,6 +79,8 @@ export interface Guest {
   vip: boolean;
   row: number | null;
   order: number;
+  /** false when the email is invalid: listed, never emailed */
+  invitable?: boolean;
 }
 
 export interface ReplyInput {
@@ -100,6 +102,8 @@ export interface Verdict {
   clamped?: boolean;
   /** true when the rules layer is confident enough that the model is not needed */
   settled: boolean;
+  /** the reply contains a hedge word (maybe, let me check, ...) */
+  hedge?: boolean;
 }
 
 export type EmailType =
@@ -144,6 +148,8 @@ export interface GuestResult {
   dietary: DietaryCode[];
   dietary_raw: string[];
   replied_at_minute: number | null;
+  reply_seq: number | null;
+  invited: boolean;
   attending_since_minute: number | null;
   requested_attendance: boolean;
   reminders_sent: number;
@@ -222,6 +228,7 @@ export interface ErrorResult {
   errors: Issue[];
   guests: never[];
   warnings: Issue[];
+  escalations: never[];
   outbox: OutboxEmail[];
   host_email: { to: string | null; subject: string; body: string } | null;
   meta: { version: string; duration_ms: number; input_format: string };

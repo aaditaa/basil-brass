@@ -10,7 +10,10 @@ export function normalizeKey(key: unknown): string {
   return String(key ?? "")
     .replace(INVISIBLE, "")
     .normalize("NFKC")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
     .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
     .trim()
     .replace(/[\s\-]+/g, "_")
     .replace(/[^a-z0-9_]/g, "")
@@ -32,15 +35,16 @@ export const REPLY_FIELDS = ["guest_id", "email", "text", "at_minute"] as const;
 const GUEST_ALIASES: Record<string, string> = {
   guest_id: "guest_id", id: "guest_id", guestid: "guest_id", guest: "guest_id", gid: "guest_id", guest_no: "guest_id", guest_code: "guest_id",
   name: "name", full_name: "name", guest_name: "name", fullname: "name",
-  email: "email", e_mail: "email", email_address: "email", mail: "email", email_id: "email",
+  email: "email", e_mail: "email", email_address: "email", mail: "email", email_id: "email", e_mail_address: "email", emailaddress: "email", guest_email: "email", mail_id: "email",
+  first_name: "first_name", firstname: "first_name", given_name: "first_name", last_name: "last_name", lastname: "last_name", surname: "last_name", family_name: "last_name",
   vip: "vip", is_vip: "vip", vip_status: "vip", priority: "vip",
 };
 
 const EVENT_ALIASES: Record<string, string> = {
   event_id: "event_id", eid: "event_id", event_code: "event_id", eventid: "event_id",
   event_name: "event_name", title: "event_name", event_title: "event_name", name: "event_name",
-  venue_capacity: "venue_capacity", capacity: "venue_capacity", venue_cap: "venue_capacity", max_guests: "venue_capacity", seats: "venue_capacity",
-  host_email: "host_email", host: "host_email", organiser_email: "host_email", organizer_email: "host_email",
+  venue_capacity: "venue_capacity", capacity: "venue_capacity", capacity_seats: "venue_capacity", max_capacity: "venue_capacity", venuecapacity: "venue_capacity", venue_cap: "venue_capacity", max_guests: "venue_capacity", seats: "venue_capacity",
+  host_email: "host_email", host: "host_email", host_email_address: "host_email", hostemail: "host_email", organiser: "host_email", organizer: "host_email", host_mail: "host_email", organiser_email: "host_email", organizer_email: "host_email",
   reminder_gap_minutes: "reminder_gap_minutes", reminder_gap: "reminder_gap_minutes", gap_minutes: "reminder_gap_minutes", reminder_minutes: "reminder_gap_minutes",
   rsvp_window_minutes: "rsvp_window_minutes", rsvp_window: "rsvp_window_minutes", window_minutes: "rsvp_window_minutes", rsvp_minutes: "rsvp_window_minutes",
 };
@@ -72,8 +76,8 @@ export function aliasRecord(rec: Record<string, unknown>, kind: Kind): Record<st
 
 export const COLLECTION_ALIASES = {
   guests: ["guests", "guest_list", "attendees", "guestlist", "invitees"],
-  event: ["event", "event_details", "meta", "event_info"],
-  replies: ["replies", "responses", "reply_list", "rsvps"],
+  event: ["event", "event_details", "meta", "event_info", "eventdetails", "event_detail"],
+  replies: ["replies", "responses", "reply_list", "rsvps", "reply", "guest_replies"],
 };
 
 export function isBlank(v: unknown): boolean {

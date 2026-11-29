@@ -151,7 +151,8 @@ describe("row-level warnings", () => {
     );
     const codes = v.warnings.map((w) => w.code);
     expect(codes).toEqual(expect.arrayContaining(["W_DUPLICATE_ID", "W_DUPLICATE_EMAIL", "W_BAD_EMAIL", "W_MISSING_NAME", "W_VIP_UNPARSED", "W_MISSING_GUEST_ID"]));
-    expect(v.guests.map((g) => g.guest_id)).toEqual(["G1", "G4"]);
+    expect(v.guests.map((g) => g.guest_id)).toEqual(["G1", "G3", "G4"]);
+    expect(v.guests[1].invitable).toBe(false);
     expect(v.warnings.find((w) => w.code === "W_BAD_EMAIL")).toMatchObject({ sheet: "guests", row: 4, column: "email" });
   });
   it("W_EXTRA_EVENT_ROWS", () => {

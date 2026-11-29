@@ -47,6 +47,7 @@ export function errorResult(errors: Issue[], warnings: Issue[], ctx: { eventId: 
     errors,
     guests: [],
     warnings,
+    escalations: [],
     outbox: [email],
     host_email: { to: ctx.hostEmail, subject, body },
     meta: { version: VERSION, duration_ms: Date.now() - ctx.started, input_format: ctx.format },

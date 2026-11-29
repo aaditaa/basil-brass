@@ -15,16 +15,16 @@ Where the brief was ambiguous, these are the choices the system makes. Each one 
 6. Reminder *k* (k = 1, 2) is sent at minute `k × reminder_gap_minutes` **only if that minute is strictly before** `rsvp_window_minutes`. At most two reminders, ever.
 7. Replies arriving at the same minute as a reminder are processed **before** that reminder, so a guest who replies at minute 15 is not reminded at minute 15.
 8. A reply with `at_minute` **equal** to the window close is on time; `at_minute > rsvp_window_minutes` is late (`W_LATE_REPLY`, recorded, not counted).
-9. A reply with no `at_minute` is treated as arriving at minute 1, kept in array order. Negative minutes become 0.
+9. A reply with no `at_minute` is treated as arriving at minute 1, kept in array order. `"90 min"` reads as 90. Negative minutes become 0. Key names may be camelCase (`atMinute`, `rsvpWindowMinutes`).
 10. `clock: "real"` is accepted and stamps every timeline entry and email with a wall-clock time (`at`, `scheduled_for`), but no background scheduler is deployed; the run is still computed in one request. Nothing is graded on real-time mode.
 
 ## Understanding replies
 
-11. **Latest in-window reply wins.** A guest who declines and later says yes is ATTENDING. Their seat priority is the minute they (most recently) became attending.
-12. **A declined guest is never emailed again** by the system (no reminder, no clarification, no waitlist mail), even if they later change their mind.
+11. **Latest clear in-window reply wins.** A guest who declines and later says yes is ATTENDING. **Seat priority is the order of the guest's first reply** (minute, then position among replies in that minute, then sheet order), so a "maybe" at minute 10 that is confirmed at minute 22 keeps its minute-10 place.
+12. **A declined guest is never emailed again** by the system (no reminder, no clarification, no waitlist mail), even if they later change their mind. A non-committal reply after a decline ("No" then "maybe") leaves them DECLINED.
 13. **Opt-out is permanent for email** (no further mail of any kind) and counts as DECLINED. If an opted-out guest later replies clearly, that reply still updates attendance, but they are never emailed again.
 14. **Unclear replies:** the first unclear reply gets exactly one clarifying email, sent at the minute the reply arrived (if before close). A second unclear reply, or no reply to the clarification, means **not attending, reported as DECLINED** (the four allowed statuses have no UNCLEAR). An unclear reply arriving at the close minute cannot be clarified and is DECLINED.
-15. An unclear follow-up from an ATTENDING guest that only adds dietary information ("also, I'm vegetarian") updates dietary needs and keeps the seat. An empty follow-up after a clear answer is ignored.
+15. A follow-up with no attendance signal after a clear answer ("Thanks!", "Noted", "No dietary requirements", an empty message) does not undo that answer; if it carries dietary information ("also, I'm vegetarian") the dietary needs are updated. Only a genuine hedge ("actually, maybe") reopens the question.
 16. An **empty-string reply** counts as an unclear reply (it gets the one clarification).
 17. "Maybe", "let me check", "probably", "depends", "shayad", "pata nahi" are UNCLEAR, never ATTENDING.
 18. Plus-ones are clamped to 0-10 (`W_PLUS_ONES_CLAMPED`). Unspecified plural companions ("bringing my kids") count as 2 and are sent to the model when one is configured.
@@ -41,7 +41,7 @@ Where the brief was ambiguous, these are the choices the system makes. Each one 
 
 24. **Required columns:** Guests: `guest_id`, `name`, `email`. Event: `event_id`, `venue_capacity`, `host_email`, `reminder_gap_minutes`, `rsvp_window_minutes`. `event_name` defaults to the event id. A missing `vip` column means nobody is VIP (`W_VIP_UNPARSED` with no row).
 25. A blank `event_id` value is `E_MISSING_COLUMN` and the error email subject is `[UNKNOWN] Cannot process guest list`.
-26. A row with a missing guest_id, invalid email, duplicate id or duplicate email is **skipped** (the guest cannot be addressed or would be double-emailed) and named in a warning. A missing name is defaulted from the email local part. Skipped rows do not appear in the host email.
+26. A row with a missing guest_id, duplicate id or duplicate email is **skipped** (it cannot be addressed, or would be double-emailed) and named in a warning. A row with a **blank or invalid email stays on the list** (`W_BAD_EMAIL`): it appears in the host email as NO_REPLY (and is escalated if VIP) but is never emailed. A missing name is taken from first/last name columns, else the email local part. Negated dietary words ("not vegetarian", "no allergies") are not counted.
 27. Guest ids are matched case-insensitively; emails are trimmed and lower-cased; `Name <a@b.com>` and `mailto:` forms are accepted.
 28. `venue_capacity` must be a whole number 1-100,000 (`"60"` and `60.0` are fine; `"sixty"` is `E_BAD_CAPACITY`). Windows may be fractional minutes but must be positive.
 29. **CSV** can carry both tables either as sections (a line reading `Guests`, its table, a line reading `Event`, its table) or as one flat table with event columns filled on the first row. Delimiter (`,` `;` tab `|`) is auto-detected. Options for a CSV body go in the query string (`?deterministic=true`).

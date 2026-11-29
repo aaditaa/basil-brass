@@ -46,7 +46,7 @@ const REQUIRED_GUEST = ["guest_id", "name", "email"] as const;
 function validateEvent(t: Table, errors: Issue[], warnings: Issue[]): { event: EventInfo | null; idHint: string | null; hostHint: string | null } {
   const sheet = t.sheet;
   if (t.rows.length === 0) {
-    errors.push({ code: "E_NO_EVENT_ROW", message: `Sheet "${sheet}" has headers but no event row.`, sheet, row: null, column: null });
+    errors.push({ code: "E_NO_EVENT_ROW", message: t.columns.length ? `Sheet "${sheet}" has headers but no event row.` : `Sheet "${sheet}" is empty: no headers and no event row.`, sheet, row: null, column: null });
     return { event: null, idHint: null, hostHint: null };
   }
   const r = t.rows[0];
@@ -133,6 +133,10 @@ function validateGuests(t: Table, errors: Issue[], warnings: Issue[]): Guest[] {
     errors.push({ code: "E_EMPTY_GUESTS", message: `Sheet "${sheet}" is empty.`, sheet, row: null, column: null });
     return [];
   }
+  if (!t.columns.includes("name") && (t.columns.includes("first_name") || t.columns.includes("last_name"))) {
+    t.columns.push("name");
+    for (const r of t.rows) if (isBlank(r.values.name)) r.values.name = [cleanString(r.values.first_name), cleanString(r.values.last_name)].filter(Boolean).join(" ");
+  }
   const missing = REQUIRED_GUEST.filter((c) => !t.columns.includes(c));
   for (const c of missing) errors.push({ code: "E_MISSING_COLUMN", message: `Sheet "${sheet}" is missing the required column "${c}".`, sheet, row: null, column: c });
   if (t.rows.length > MAX_GUEST_ROWS) {
@@ -167,24 +171,23 @@ function validateGuests(t: Table, errors: Issue[], warnings: Issue[]): Guest[] {
       continue;
     }
     const email = normalizeEmail(v.email);
-    if (!isValidEmail(email)) {
+    const invitable = isValidEmail(email);
+    if (!invitable) {
       warnings.push({
         code: "W_BAD_EMAIL",
-        message: `Sheet "${sheet}" row ${r.row}: email "${cleanString(v.email)}" for ${id} is ${email ? "invalid" : "blank"}; guest cannot be invited and was skipped.`,
+        message: `Sheet "${sheet}" row ${r.row}: email "${cleanString(v.email)}" for ${id} is ${email ? "invalid" : "blank"}; the guest is listed as NO_REPLY but cannot be emailed.`,
         sheet,
         row: r.row,
         column: "email",
         guest_id: id,
       });
-      continue;
-    }
-    if (emails.has(email)) {
+    } else if (emails.has(email)) {
       warnings.push({ code: "W_DUPLICATE_EMAIL", message: `Sheet "${sheet}" row ${r.row}: email ${email} already used on row ${emails.get(email)}; row skipped.`, sheet, row: r.row, column: "email", guest_id: id });
       continue;
     }
     let name = cleanString(v.name);
     if (!name) {
-      name = email.split("@")[0];
+      name = invitable ? email.split("@")[0] : id;
       warnings.push({ code: "W_MISSING_NAME", message: `Sheet "${sheet}" row ${r.row}: name is blank for ${id}; using "${name}".`, sheet, row: r.row, column: "name", guest_id: id });
     }
     let vip = false;
@@ -194,10 +197,10 @@ function validateGuests(t: Table, errors: Issue[], warnings: Issue[]): Guest[] {
       if (!p.parsed) warnings.push({ code: "W_VIP_UNPARSED", message: `Sheet "${sheet}" row ${r.row}: vip value "${cleanString(v.vip)}" not recognised; treated as No.`, sheet, row: r.row, column: "vip", guest_id: id });
     }
     ids.set(idKey, r.row);
-    emails.set(email, r.row);
-    guests.push({ guest_id: id, name, email, vip, row: r.row, order: guests.length });
+    if (invitable) emails.set(email, r.row);
+    guests.push({ guest_id: id, name, email: invitable ? email : cleanString(v.email), vip, row: r.row, order: guests.length, invitable });
   }
-  if (guests.length === 0) {
+  if (!guests.some((g) => g.invitable !== false)) {
     errors.push({ code: "E_EMPTY_GUESTS", message: `Sheet "${sheet}" has no usable guest rows (all ${t.rows.length} were skipped - see warnings).`, sheet, row: null, column: null });
   }
   return guests;
@@ -232,7 +235,8 @@ export function normalizeReplies(raw: unknown[] | null | undefined): ReplyInput[
     if (!item || typeof item !== "object") return;
     const r = aliasRecord(item as Record<string, unknown>, "reply");
     const text = r.text === null || r.text === undefined ? "" : String(r.text);
-    let at = typeof r.at_minute === "number" ? r.at_minute : Number(cleanString(r.at_minute));
+    const atText = cleanString(r.at_minute).match(/^-?\d+(\.\d+)?/);
+    let at = typeof r.at_minute === "number" ? r.at_minute : atText ? Number(atText[0]) : NaN;
     if (isBlank(r.at_minute) || !Number.isFinite(at)) at = 1;
     if (at < 0) at = 0;
     out.push({

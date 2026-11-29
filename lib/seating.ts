@@ -10,7 +10,10 @@ export interface SeatRequest {
   guest_id: string;
   vip: boolean;
   party_size: number;
+  /** minute of the guest's first reply */
   attending_since: number;
+  /** position of that reply among all replies (ties within a minute) */
+  seq?: number;
   order: number;
 }
 
@@ -25,6 +28,7 @@ export function priorityOrder(reqs: SeatRequest[]): SeatRequest[] {
   return [...reqs].sort((a, b) => {
     if (a.vip !== b.vip) return a.vip ? -1 : 1;
     if (a.attending_since !== b.attending_since) return a.attending_since - b.attending_since;
+    if ((a.seq ?? 0) !== (b.seq ?? 0)) return (a.seq ?? 0) - (b.seq ?? 0);
     return a.order - b.order;
   });
 }

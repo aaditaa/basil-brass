@@ -266,12 +266,14 @@ function flatEventFrom(sheet: string, grid: Grid, hi: number): Table {
 /* ------------------------------------------------------------------ */
 
 function detectDelimiter(text: string): string {
-  const line = text.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "").slice(0, 8);
   const counts: Record<string, number> = { ",": 0, ";": 0, "\t": 0, "|": 0 };
-  let q = false;
-  for (const ch of line) {
-    if (ch === '"') q = !q;
-    else if (!q && ch in counts) counts[ch]++;
+  for (const line of lines) {
+    let q = false;
+    for (const ch of line) {
+      if (ch === '"') q = !q;
+      else if (!q && ch in counts) counts[ch]++;
+    }
   }
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   return best[1] > 0 ? best[0] : ",";
@@ -365,7 +367,7 @@ export async function parseXlsx(buf: Uint8Array, format = "xlsx"): Promise<Parse
     }
     sheets.push({ name: ws.name, grid });
   });
-  if (!sheets.length) throw new InputError("E_MISSING_SHEET", "The workbook has no sheets.", [{ code: "E_MISSING_SHEET", message: "No worksheets found.", sheet: null }]);
+  if (!sheets.length) throw new InputError("E_BAD_FORMAT", "The file is a zip archive but not an Excel workbook (no worksheets found).", [{ code: "E_BAD_FORMAT", message: "No worksheets found; not a valid .xlsx.", sheet: null }]);
   return tablesFromGrids(sheets, format);
 }
 
@@ -380,6 +382,9 @@ export async function parseBytes(buf: Uint8Array, filename: string | null, trans
   const isZip = buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
   const isOle = buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0;
   if (isZip) return parseXlsx(buf, `${transport}:xlsx`);
+  if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
+    throw new InputError("E_BAD_FORMAT", "The file is a PDF, not a spreadsheet. Upload .xlsx or .csv.", [{ code: "E_BAD_FORMAT", message: "PDF content." }]);
+  }
   if (isOle) {
     throw new InputError("E_BAD_FORMAT", "Legacy binary .xls (Excel 97-2003) is not supported. Save the workbook as .xlsx or .csv and upload again.", [
       { code: "E_BAD_FORMAT", message: "Binary .xls detected; please re-save as .xlsx or .csv.", column: null, row: null, sheet: null },
@@ -407,7 +412,13 @@ export async function parseBytes(buf: Uint8Array, filename: string | null, trans
   if (trimmed.startsWith("<")) {
     throw new InputError("E_BAD_FORMAT", "The file looks like HTML/XML, not a spreadsheet. Upload .xlsx or .csv.", [{ code: "E_BAD_FORMAT", message: "HTML/XML content." }]);
   }
-  return parseCsv(text, `${transport}:csv`);
+  const parsed = parseCsv(text, `${transport}:csv`);
+  if (!parsed.guests && !parsed.event) {
+    throw new InputError("E_BAD_FORMAT", "The file is text but not a recognisable guest list: no Guests or Event headers were found. Upload .xlsx or .csv.", [
+      { code: "E_BAD_FORMAT", message: "No Guests or Event table found in the text.", sheet: null, row: null, column: null },
+    ]);
+  }
+  return parsed;
 }
 
 export function tooLarge(bytes: number) {

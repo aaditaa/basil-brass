@@ -83,7 +83,7 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
           continue;
         }
         if (st === 429) throw new AiError("rate_limited", "Gemini quota or rate limit exhausted (429)");
-        if (st === 401 || st === 403) throw new AiError("auth_failed", `Gemini rejected the API key (${st})`);
+        if (st === 401 || st === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(String((e as Error)?.message ?? ""))) throw new AiError("auth_failed", `Gemini rejected the API key (${st})`);
         throw new AiError(st ? `http_${st}` : "call_failed", String((e as Error)?.message ?? e).slice(0, 200));
       }
     }

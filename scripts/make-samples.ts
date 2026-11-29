@@ -20,7 +20,7 @@ async function main() {
     "bad_email.xlsx",
     await buildWorkbook({
       guests: SAMPLE_GUESTS.map((g, i) => (i === 1 ? { ...g, email: "rohan.mehta(at)example" } : i === 4 ? { ...g, email: "" } : i === 6 ? { ...g, email: "  SNEHA.IYER@Example.com " } : g)),
-    }), // 200 with W_BAD_EMAIL x2; stray whitespace/capitals are cleaned
+    }), // 200 with W_BAD_EMAIL x2 (listed as NO_REPLY, never emailed); stray whitespace/capitals are cleaned
   );
   w("no_host_email.xlsx", await buildWorkbook({ event: { ...SAMPLE_EVENT, host_email: "" } })); // E_BAD_HOST_EMAIL
   w("over_capacity.xlsx", await buildWorkbook({ event: { ...SAMPLE_EVENT, venue_capacity: 5 } })); // with replies.json -> waitlist

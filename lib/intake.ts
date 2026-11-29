@@ -6,7 +6,7 @@
  *  d) text/csv body
  *  e) JSON collection aliases (handled in parseJsonBody)
  */
-import { normalizeKey } from "./normalize";
+import { COLLECTION_ALIASES, normalizeKey } from "./normalize";
 import { InputError, MAX_BYTES, extractOptions, parseBytes, parseCsv, parseJsonBody, tooLarge, type Parsed } from "./parse";
 
 export interface Intake {
@@ -50,6 +50,11 @@ function decodeBase64(s: string): Uint8Array {
   return new Uint8Array(buf);
 }
 
+async function repliesFromForm(v: FormDataEntryValue | null): Promise<unknown[] | null> {
+  if (v instanceof Blob) return repliesFrom(await v.text());
+  return repliesFrom(v);
+}
+
 function repliesFrom(v: unknown): unknown[] | null {
   if (Array.isArray(v)) return v;
   if (typeof v === "string" && v.trim()) {
@@ -67,7 +72,7 @@ async function fromJson(obj: unknown, query: Record<string, unknown>): Promise<I
   if (obj && typeof obj === "object" && !Array.isArray(obj)) {
     const rec = obj as Record<string, unknown>;
     const b64Key = Object.keys(rec).find((k) => B64_KEYS.includes(normalizeKey(k)));
-    const replyKey = Object.keys(rec).find((k) => ["replies", "responses", "rsvps"].includes(normalizeKey(k)));
+    const replyKey = Object.keys(rec).find((k) => COLLECTION_ALIASES.replies.includes(normalizeKey(k)));
     const options = { ...normaliseJsonOptions(extractOptions(rec)), ...query };
     if (b64Key) {
       const v = rec[b64Key];
@@ -79,7 +84,7 @@ async function fromJson(obj: unknown, query: Record<string, unknown>): Promise<I
     }
     const parsed = parseJsonBody(rec, "json");
     if (!parsed.guests && !parsed.event) {
-      const meaningful = Object.keys(rec).filter((k) => !["replies", "responses", "rsvps", "clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies"].includes(normalizeKey(k)));
+      const meaningful = Object.keys(rec).filter((k) => ![...COLLECTION_ALIASES.replies, "clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies"].includes(normalizeKey(k)));
       if (!meaningful.length) throw new InputError("E_NO_INPUT", "The JSON body has no event or guests. Send { event, guests, replies } or { file_base64 }.", [{ code: "E_NO_INPUT", message: "No event or guests in body." }]);
     }
     return { parsed, replies: parsed.replies, options: { ...normaliseJsonOptions(parsed.options), ...query } };
@@ -110,7 +115,8 @@ export async function intakeRequest(req: Request): Promise<Intake> {
       const n = normalizeKey(k);
       if (typeof v === "string" && ["clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies"].includes(n)) options[n] = coerceOption(n, v);
     }
-    const replies = repliesFrom(fd.get("replies"));
+    const replyField = [...fd.keys()].find((k) => COLLECTION_ALIASES.replies.includes(normalizeKey(k)));
+    const replies = replyField ? await repliesFromForm(fd.get(replyField)) : null;
     if (!(file instanceof Blob)) {
       const json = fd.get("json") ?? fd.get("body");
       if (typeof json === "string" && json.trim()) {

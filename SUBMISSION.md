@@ -12,7 +12,7 @@ Open every link in a private window before submitting.
 ## Acceptance checklist
 
 - [ ] `npm run build` clean, zero TypeScript errors
-- [ ] `npm test` passes, 35+ tests (currently 96)
+- [ ] `npm test` passes, 35+ tests (currently 130)
 - [ ] `curl <url>/api/health` returns `ok:true`
 - [ ] Bare sample workbook, no replies: 200, all NO_REPLY, headcount 0, VIP escalation
 - [ ] Sample workbook + replies: exact host email text

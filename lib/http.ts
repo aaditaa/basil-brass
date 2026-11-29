@@ -43,7 +43,7 @@ export function rateLimited(req: Request): { limited: boolean; remaining: number
 }
 
 export function errorJson(status: number, error_code: string, message: string, extra: Record<string, unknown> = {}): Response {
-  return json({ ok: false, error_code, message, errors: [{ code: error_code, message }], guests: [], warnings: [], ...extra, meta: { version: VERSION } }, status);
+  return json({ ok: false, error_code, message, errors: [{ code: error_code, message }], guests: [], warnings: [], outbox: [], escalations: [], ...extra, meta: { version: VERSION } }, status);
 }
 
 type Handler = (req: Request) => Promise<Response> | Response;
@@ -56,7 +56,7 @@ export function withApi(handler: Handler, opts: { rateLimit?: boolean } = { rate
         const rl = rateLimited(req);
         if (rl.limited) {
           return json(
-            { ok: false, error_code: "E_RATE_LIMITED", message: `Too many requests: limit is ${LIMIT} per minute per IP. Retry in ${Math.ceil(rl.resetIn / 1000)}s.`, errors: [], guests: [], warnings: [] },
+            { ok: false, error_code: "E_RATE_LIMITED", message: `Too many requests: limit is ${LIMIT} per minute per IP. Retry in ${Math.ceil(rl.resetIn / 1000)}s.`, errors: [{ code: "E_RATE_LIMITED", message: "Rate limit exceeded." }], guests: [], warnings: [], outbox: [], escalations: [] },
             429,
             { "Retry-After": String(Math.ceil(rl.resetIn / 1000)) },
           );

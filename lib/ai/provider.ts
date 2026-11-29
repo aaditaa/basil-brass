@@ -123,6 +123,7 @@ export async function classifyReplies(items: ReplyItem[], opts: { deterministic:
       const raw = Math.round(Number(d.plus_ones) || 0);
       const diet = normDiet(d.dietary);
       const rulesDiet = extractDietary(it.text);
+      const rulesV = verdicts.get(it.key);
       verdicts.set(it.key, {
         intent: d.intent,
         plus_ones: Math.max(0, Math.min(MAX_PLUS_ONES, raw)),
@@ -133,6 +134,7 @@ export async function classifyReplies(items: ReplyItem[], opts: { deterministic:
         rationale: d.rationale.slice(0, 200),
         classified_by: "model",
         settled: true,
+        hedge: d.intent === "UNCLEAR" ? (rulesV?.hedge ?? true) || (rulesV?.confidence ?? 0) >= 0.5 : false,
       });
       hits++;
     }
@@ -142,7 +144,8 @@ export async function classifyReplies(items: ReplyItem[], opts: { deterministic:
     const reason = e instanceof AiError ? e.reason : "call_failed";
     meta.fallback_reason = reason;
     meta.rules_hits += pending.length;
-    meta.failures.push(`classification: ${reason}: ${(e as Error).message}`);
+    console.warn(`[ai] classification fallback (${reason}):`, (e as Error).message?.slice(0, 300));
+    meta.failures.push(`classification: ${reason}`);
   }
   return { verdicts, meta };
 }
@@ -179,6 +182,7 @@ export async function writeCopy(event: EventInfo, opts: { deterministic: boolean
     return { copy: parsed.data, by: "model", model: res.model, tokens: res.tokens, failure: null };
   } catch (e) {
     const reason = e instanceof AiError ? e.reason : "call_failed";
+    console.warn(`[ai] copy fallback (${reason}):`, (e as Error).message?.slice(0, 300));
     return { ...none, failure: reason };
   }
 }

@@ -49,7 +49,7 @@ Next.js 15 (App Router) · TypeScript strict · Tailwind CSS 4 · ExcelJS · Zod
 npm install
 cp .env.example .env.local   # then put your key in .env.local
 npm run dev                  # http://localhost:3000
-npm test                     # 96 tests
+npm test                     # 130 tests
 npm run build
 npm run samples              # regenerates /samples
 npm run selftest -- http://localhost:3000
@@ -129,7 +129,8 @@ Subject `[EV-01] Final headcount`. Escalations: `[EV-01] ESCALATION [G004]`. Eve
 | Blank / invalid host email | 400 `E_BAD_HOST_EMAIL` |
 | > 2000 guests | 400 `E_TOO_MANY_ROWS` |
 | Reminder gap ≥ window | 400 `E_REMINDER_GTE_WINDOW` |
-| Missing id / bad email / duplicate id or email | row skipped, `W_*` warning naming sheet, row, column |
+| Missing id / duplicate id or email | row skipped, `W_*` warning naming sheet, row, column |
+| Blank or invalid email | kept as NO_REPLY in the host email, never emailed, `W_BAD_EMAIL` |
 | Unknown vip value | treated as No, `W_VIP_UNPARSED` |
 | Extra event rows | first used, `W_EXTRA_EVENT_ROWS` |
 | Blank rows, stray whitespace and capitals in emails, non-ASCII names, CSV with BOM | handled |

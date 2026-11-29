@@ -45,6 +45,8 @@ interface GuestState {
   state: State;
   replied: boolean;
   firstReplyMinute: number | null;
+  firstSeq: number | null;
+  everDeclined: boolean;
   attendingSince: number | null;
   plusOnes: number;
   dietary: DietaryCode[];
@@ -105,6 +107,8 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
       state: "PENDING",
       replied: false,
       firstReplyMinute: null,
+      firstSeq: null,
+      everDeclined: false,
       attendingSince: null,
       plusOnes: 0,
       dietary: [],
@@ -127,10 +131,13 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
   };
 
   /* ---- minute 0: invites ---- */
+  let replySeq = 0;
+  const canEmail = (s: GuestState) => s.g.invitable !== false && !s.optedOut && !s.everDeclined;
   for (const s of states.values()) {
+    if (s.g.invitable === false) continue;
     send({ at_minute: 0, to: s.g.email, guest_id: s.g.guest_id, type: "INVITE", subject: subjects.invite(event), body: inviteBody(copy, event, s.g.name) });
   }
-  timeline.push({ at_minute: 0, event: "INVITES_SENT", count: states.size });
+  timeline.push({ at_minute: 0, event: "INVITES_SENT", count: [...states.values()].filter((s) => s.g.invitable !== false).length });
 
   const sorted = [...input.replies].sort((a, b) => a.at_minute - b.at_minute || a.index - b.index);
   let ri = 0;
@@ -187,13 +194,20 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
       return;
     }
 
-    const empty = r.text.trim() === "";
-    // an empty or contentless note after a clear answer does not undo that answer
-    if (empty && (s.state === "ATTENDING" || s.state === "DECLINED")) {
-      timeline.push({ at_minute: r.at_minute, event: "REPLY_IGNORED", guest_id: s.g.guest_id, detail: "empty follow-up" });
+    // "thanks!", "noted", "no dietary requirements" after a clear answer do not undo that answer
+    if (v.intent === "UNCLEAR" && !v.hedge && (s.state === "ATTENDING" || s.state === "DECLINED")) {
+      if (s.state === "ATTENDING" && v.dietary.some((d) => d !== "NONE")) {
+        s.dietary = [...new Set([...s.dietary, ...v.dietary])];
+        s.dietaryRaw = [...new Set([...s.dietaryRaw, ...v.dietary_raw])];
+        timeline.push({ at_minute: r.at_minute, event: "DIETARY_UPDATED", guest_id: s.g.guest_id });
+      } else timeline.push({ at_minute: r.at_minute, event: "REPLY_ACKNOWLEDGED", guest_id: s.g.guest_id, detail: "no change to an earlier clear answer" });
       return;
     }
-    if (!s.replied) s.firstReplyMinute = r.at_minute;
+    if (!s.replied) {
+      s.firstReplyMinute = r.at_minute;
+      s.firstSeq = replySeq;
+    }
+    replySeq++;
     s.replied = true;
     s.lastVerdict = v;
     s.lastText = r.text;
@@ -202,6 +216,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
     switch (v.intent) {
       case "OPT_OUT":
         s.optedOut = true;
+        s.everDeclined = true;
         s.state = "DECLINED";
         s.attendingSince = null;
         s.plusOnes = 0;
@@ -209,6 +224,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
         timeline.push({ at_minute: r.at_minute, event: "OPTED_OUT", guest_id: s.g.guest_id });
         break;
       case "DECLINED":
+        s.everDeclined = true;
         s.state = "DECLINED";
         s.attendingSince = null;
         s.plusOnes = 0;
@@ -244,15 +260,21 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
           timeline.push({ at_minute: r.at_minute, event: "DIETARY_UPDATED", guest_id: s.g.guest_id });
           break;
         }
+        if (s.state === "DECLINED") {
+          // a guest who declined is never emailed again; a hedge does not reopen the question
+          s.note = "Declined earlier; a later non-committal reply does not change that.";
+          timeline.push({ at_minute: r.at_minute, event: "STILL_DECLINED", guest_id: s.g.guest_id });
+          break;
+        }
         s.attendingSince = null;
         s.plusOnes = 0;
         if (s.clarificationSent) {
           s.state = "UNRESOLVED";
           s.note = "Still unclear after the one clarifying email; counted as not attending.";
           timeline.push({ at_minute: r.at_minute, event: "STILL_UNCLEAR", guest_id: s.g.guest_id });
-        } else if (s.optedOut || r.at_minute >= W) {
+        } else if (!canEmail(s) || r.at_minute >= W) {
           s.state = "UNRESOLVED";
-          s.note = s.optedOut ? "Unclear reply from an opted-out guest; not emailed, counted as not attending." : "Unclear reply at window close; no time to clarify, counted as not attending.";
+          s.note = !canEmail(s) ? "Unclear reply from a guest who cannot be emailed; counted as not attending." : "Unclear reply at window close; no time to clarify, counted as not attending.";
         } else {
           s.state = "AWAITING_CLARIFICATION";
           s.clarificationSent = true;
@@ -283,7 +305,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
     const n = i + 1;
     let count = 0;
     for (const s of states.values()) {
-      if (s.replied || s.optedOut || s.remindersSent >= MAX_REMINDERS) continue;
+      if (s.replied || !canEmail(s) || s.remindersSent >= MAX_REMINDERS) continue;
       s.remindersSent++;
       count++;
       send({
@@ -319,7 +341,8 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
   const waitlisted = fin.guests.filter((g) => g.status === "WAITLISTED").sort((a, b) => (a.waitlist_position ?? 0) - (b.waitlist_position ?? 0));
   let wlSent = 0;
   for (const g of waitlisted) {
-    if (g.opted_out) continue;
+    const st = states.get(g.guest_id);
+    if (g.opted_out || (st && !canEmail(st))) continue;
     wlSent++;
     send({
       at_minute: W,
@@ -366,6 +389,8 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
       dietary: requested ? s.dietary : [],
       dietary_raw: requested ? s.dietaryRaw : [],
       replied_at_minute: s.firstReplyMinute,
+      reply_seq: s.firstSeq,
+      invited: s.g.invitable !== false,
       attending_since_minute: requested ? s.attendingSince : null,
       requested_attendance: requested,
       reminders_sent: s.remindersSent,
@@ -398,7 +423,7 @@ export function finalizeSeating(input: { event: EventInfo; rows: GuestResult[]; 
   const reqs: SeatRequest[] = input.rows
     .map((g, i) => ({ g, i }))
     .filter(({ g }) => g.requested_attendance)
-    .map(({ g, i }) => ({ guest_id: g.guest_id, vip: g.vip, party_size: Math.max(1, g.party_size), attending_since: g.attending_since_minute ?? 0, order: i }));
+    .map(({ g, i }) => ({ guest_id: g.guest_id, vip: g.vip, party_size: Math.max(1, g.party_size), attending_since: g.replied_at_minute ?? g.attending_since_minute ?? 0, seq: g.reply_seq ?? i, order: i }));
   const seat = allocateSeats(reqs, event.venue_capacity, policy);
   const seated = new Set(seat.seated);
   const wlPos = new Map(seat.waitlist.map((id, i) => [id, i + 1]));

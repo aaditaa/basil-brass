@@ -22,4 +22,8 @@ export const POST = withApi(async (req: Request) => {
 export const GET = withApi(() =>
   errorJson(405, "E_METHOD", "Use POST /api/process with a workbook (multipart field \"file\"), JSON { event, guests, replies }, JSON { file_base64 }, or a text/csv body. See GET /api/example and /api-docs.", { allow: "POST, OPTIONS" }),
 );
+const methodNotAllowed = withApi(() => errorJson(405, "E_METHOD", "Use POST /api/process.", { allow: "POST, OPTIONS" }));
+export const PUT = methodNotAllowed;
+export const DELETE = methodNotAllowed;
+export const PATCH = methodNotAllowed;
 export const OPTIONS = () => preflight();
