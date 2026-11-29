@@ -1,0 +1,62 @@
+[
+  {
+    "guest_id": "G001",
+    "text": "Yes, bringing my wife, she's vegetarian",
+    "at_minute": 7
+  },
+  {
+    "guest_id": "G002",
+    "text": "Sorry, can't make it - travelling that week.",
+    "at_minute": 3
+  },
+  {
+    "guest_id": "G003",
+    "text": "maybe",
+    "at_minute": 10
+  },
+  {
+    "guest_id": "G003",
+    "text": "Yes, confirmed. Just me, Jain food please.",
+    "at_minute": 22
+  },
+  {
+    "guest_id": "G005",
+    "text": "Please stop emailing me",
+    "at_minute": 5
+  },
+  {
+    "guest_id": "G006",
+    "text": "haan aa raha hoon, 2 log",
+    "at_minute": 18
+  },
+  {
+    "guest_id": "G007",
+    "text": "Let me check my calendar",
+    "at_minute": 20
+  },
+  {
+    "guest_id": "G007",
+    "text": "still not sure, depends on work",
+    "at_minute": 38
+  },
+  {
+    "guest_id": "G008",
+    "text": "Count me in. Gluten free please.",
+    "at_minute": 2
+  },
+  {
+    "guest_id": "G009",
+    "text": "Yes! Me and my husband, no beef for us.",
+    "at_minute": 33
+  },
+  {
+    "guest_id": "G011",
+    "text": "Yes please, sorry for the delay",
+    "at_minute": 52
+  },
+  {
+    "guest_id": "G012",
+    "text": "Nahi aa paunga, sorry",
+    "at_minute": 16
+  }
+]

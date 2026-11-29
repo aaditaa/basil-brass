@@ -1,0 +1,18 @@
+﻿Guests
+guest_id,name,email,vip
+G001,Neha Joshi,neha.joshi@example.com,Yes
+G002,Rohan Mehta,rohan.mehta@example.com,No
+G003,Ananya Kulkarni,ananya.kulkarni@example.com,No
+G004,Vikram Deshpande,vikram.deshpande@example.com,Yes
+G005,Priya Nair,priya.nair@example.com,No
+G006,Arjun Patil,arjun.patil@example.com,No
+G007,Sneha Iyer,sneha.iyer@example.com,No
+G008,Karan Shah,karan.shah@example.com,Yes
+G009,Meera Gokhale,meera.gokhale@example.com,No
+G010,Aditya Rao,aditya.rao@example.com,No
+G011,Ishita Bhatt,ishita.bhatt@example.com,No
+G012,Siddharth Kale,siddharth.kale@example.com,No
+
+Event
+event_id,event_name,venue_capacity,host_email,reminder_gap_minutes,rsvp_window_minutes
+EV-01,Annual Client Dinner,60,host@example.com,15,45
