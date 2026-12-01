@@ -4,10 +4,10 @@ Open every link in a private window before submitting.
 
 | Item | Link |
 |---|---|
-| Live app (Vercel) | `<VERCEL_URL>` |
-| GitHub repository (public) | `<GITHUB_URL>` |
+| Live app (Vercel) | `https://basil-and-brass-rsvp.vercel.app` |
+| GitHub repository (public) | `https://github.com/aaditaa/basil-brass` |
 | Demo video | `<VIDEO_URL>` |
-| Health check | `<VERCEL_URL>/api/health` |
+| Health check | `https://basil-and-brass-rsvp.vercel.app/api/health` |
 
 ## Acceptance checklist
 
@@ -28,4 +28,4 @@ Open every link in a private window before submitting.
 
 1. Vercel → Settings → Environment Variables: `GEMINI_API_KEY` for Production, then **redeploy**.
 2. Vercel → Settings → Deployment Protection: **Vercel Authentication off**.
-3. `npm run selftest -- <VERCEL_URL>` and paste the table into README.md.
+3. `npm run selftest -- https://basil-and-brass-rsvp.vercel.app` and paste the table into README.md.

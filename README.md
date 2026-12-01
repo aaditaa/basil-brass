@@ -2,7 +2,7 @@
 
 A host uploads one event workbook. The system emails every guest, reads their plain-English (and Hinglish) replies, reminds the silent ones twice, sends one clarifying email to the vague ones, seats attendees VIPs-first against venue capacity, and when the RSVP window closes sends the host **one email with the final headcount and a dietary summary**.
 
-**Live app:** `<VERCEL_URL>` · **Health:** `<VERCEL_URL>/api/health` · **Repo:** `<GITHUB_URL>`
+**Live app:** `https://basil-and-brass-rsvp.vercel.app` · **Health:** `https://basil-and-brass-rsvp.vercel.app/api/health` · **Repo:** `https://github.com/aaditaa/basil-brass`
 
 > **Two modes.** *Simulated* (default): the whole RSVP window runs on a simulated clock inside one request and nothing is sent, which is ideal for automated grading. *Live* (`mode: "live"` plus the run key): real email from the connected Gmail account to the actual addresses in the sheet. Replies are read from the inbox, **every reply gets a revert in its thread**, reminders go out on the real clock, and the host receives the final headcount at close. Setup: [LIVE_SETUP.md](LIVE_SETUP.md).
 
@@ -153,8 +153,54 @@ All judgement calls are in [ASSUMPTIONS.md](ASSUMPTIONS.md).
 
 ## Self-test against production
 
+Run on 1 Dec 2026 against production (`npm run selftest -- https://basil-and-brass-rsvp.vercel.app`):
+
 ```
-<paste the output of: npm run selftest -- <VERCEL_URL>>
+Self-test against https://basil-and-brass-rsvp.vercel.app
+
+| Result | Case                                                              |
+|--------|-------------------------------------------------------------------|
+| PASS   | GET /api/health ok:true                                           |
+| PASS   | bare workbook: 200, all NO_REPLY, total 0, VIP escalation         |
+| PASS   | workbook + replies: exact host email text                         |
+| PASS   | same POST with AI on: same headcount                              |
+| PASS   | every outbox subject starts with [EV-01]                          |
+| PASS   | JSON {event, guests, replies}                                     |
+| PASS   | JSON {file_base64, replies}                                       |
+| PASS   | text/csv body with BOM                                            |
+| PASS   | aliases: Sheet1/Sheet2, reordered aliased headers                 |
+| PASS   | JSON collection aliases (Guests / event_details)                  |
+| PASS   | E_NO_INPUT: empty body                                            |
+| PASS   | E_BAD_FORMAT: invalid JSON                                        |
+| PASS   | E_BAD_FORMAT: .txt renamed .xlsx                                  |
+| PASS   | E_BAD_FORMAT: corrupt workbook                                    |
+| PASS   | E_FILE_TOO_LARGE: over 5 MB                                       |
+| PASS   | E_MISSING_SHEET: no Event sheet                                   |
+| PASS   | E_MISSING_COLUMN: no email column                                 |
+| PASS   | E_EMPTY_GUESTS: headers but no guest rows                         |
+| PASS   | E_NO_EVENT_ROW: event headers, no row                             |
+| PASS   | E_BAD_CAPACITY: capacity 0                                        |
+| PASS   | E_BAD_WINDOW: window -5                                           |
+| PASS   | E_BAD_HOST_EMAIL: host email invalid                              |
+| PASS   | E_TOO_MANY_ROWS: 2001 guests                                      |
+| PASS   | E_REMINDER_GTE_WINDOW: gap >= window                              |
+| PASS   | error email: [UNKNOWN] when event id missing, no guest emailed    |
+| PASS   | row warnings: bad + duplicate email, VIP unparsed                 |
+| PASS   | JSON array body -> JSON 400 (no event)                            |
+| PASS   | null fields survive                                               |
+| PASS   | capacity 1 vs 50 guests                                           |
+| PASS   | guest bringing 8 = party of 9                                     |
+| PASS   | 500 guests                                                        |
+| PASS   | Hinglish reply: haan aa raha hoon, 2 log                          |
+| PASS   | empty reply -> one clarification                                  |
+| PASS   | declines then replies again: one revert, then never emailed again |
+| PASS   | every reply gets a revert (attending, decline, clarification)     |
+| PASS   | max two reminders; none at/after close                            |
+| PASS   | unknown API route -> JSON 404                                     |
+| PASS   | CORS preflight                                                    |
+| PASS   | GET /api/sample is an .xlsx                                       |
+
+39/39 passed
 ```
 
 ## Project layout

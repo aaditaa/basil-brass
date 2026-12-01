@@ -17,7 +17,7 @@ Setup takes about 15 minutes. Do the steps in order.
 5. **Credentials → Create credentials → OAuth client ID**:
    - **Application type:** Web application.
    - **Authorized redirect URIs:** add both of these:
-     - `https://<your-vercel-domain>/api/auth/google/callback`
+     - `https://basil-and-brass-rsvp.vercel.app/api/auth/google/callback`
      - `http://localhost:3000/api/auth/google/callback` (for local testing)
 6. Copy the **Client ID** and **Client secret**.
 
@@ -41,7 +41,7 @@ The tables (`bb_runs`, `bb_emails`, `bb_inbound`, `bb_settings`) are created aut
 | `DATABASE_URL` | from step 2 (set automatically by the Neon integration) |
 | `ADMIN_KEY` | a long random string you keep to yourself; only used to connect Gmail |
 | `LIVE_RUN_KEY` | a long random string you give the prof; required to start a live run |
-| `APP_URL` | `https://<your-vercel-domain>` (must match the redirect URI exactly) |
+| `APP_URL` | `https://basil-and-brass-rsvp.vercel.app` (must match the redirect URI exactly) |
 | `CRON_SECRET` | optional; if set, `/api/tick` needs `?key=<it>` |
 | `MAIL_FROM_NAME` | optional display name, default `Basil & Brass RSVP` |
 | `LIVE_MAX_GUESTS` / `LIVE_MAX_RUNS_PER_DAY` | optional caps, default 100 and 10 |
@@ -56,7 +56,7 @@ For local testing, put the same values in `.env.local`. That file is git-ignored
 Open this URL in your browser:
 
 ```
-https://<your-vercel-domain>/api/auth/google/start?key=<ADMIN_KEY>
+https://basil-and-brass-rsvp.vercel.app/api/auth/google/start?key=<ADMIN_KEY>
 ```
 
 Choose your Gmail account. Google will warn "Google hasn't verified this app": click **Continue**, because you are the developer and a test user. Allow both permissions. You are redirected to the app and the Live panel shows **Gmail: yo\*\*\*@gmail.com**.
@@ -68,7 +68,7 @@ The refresh token is stored in the database, never in the repo and never in the 
 Each tick polls your inbox, sends reverts, sends due reminders and closes windows. Ticks come from three places:
 
 - **The open dashboard.** The Live panel polls every 15 seconds, and each poll is a tick.
-- **An external pinger (recommended for unattended runs).** Make a free job at <https://cron-job.org> that calls `https://<your-vercel-domain>/api/tick` (append `?key=<CRON_SECRET>` if you set one) **every minute**. Vercel's Hobby plan only allows daily cron jobs, so this is the simplest one-minute timer.
+- **An external pinger (recommended for unattended runs).** Make a free job at <https://cron-job.org> that calls `https://basil-and-brass-rsvp.vercel.app/api/tick` (append `?key=<CRON_SECRET>` if you set one) **every minute**. Vercel's Hobby plan only allows daily cron jobs, so this is the simplest one-minute timer.
 - **GitHub Actions backup.** `.github/workflows/tick.yml` calls `/api/tick` every 5 minutes. Set the repository variable `APP_URL`, and the secret `CRON_SECRET` if you use one. GitHub may delay scheduled runs, so treat this only as a backup.
 
 Ticks are idempotent and locked per run, so overlapping callers never double-send.
@@ -80,9 +80,9 @@ Ticks are idempotent and locked per run, so overlapping callers never double-sen
 **From the API** (this is what the prof's script can call):
 
 ```bash
-curl -s -F file=@guests.xlsx -F mode=live -H "X-Live-Key: $LIVE_RUN_KEY" https://<domain>/api/process
+curl -s -F file=@guests.xlsx -F mode=live -H "X-Live-Key: $LIVE_RUN_KEY" https://basil-and-brass-rsvp.vercel.app/api/process
 curl -s -H "content-type: application/json" -H "X-Live-Key: $LIVE_RUN_KEY" \
-     -d '{"event":{...},"guests":[...],"mode":"live"}' https://<domain>/api/process
+     -d '{"event":{...},"guests":[...],"mode":"live"}' https://basil-and-brass-rsvp.vercel.app/api/process
 ```
 
 The response has the usual run shape plus `live.run_id`, `live.closes_at` and `live.status_url`. `GET /api/runs/<run_id>` returns the current state, provisional until the window closes and then final. Each call to it also advances the run.
