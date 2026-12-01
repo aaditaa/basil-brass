@@ -162,10 +162,17 @@ async function main() {
     const ob = (r.body?.outbox ?? []) as { type: string; guest_id: string }[];
     return ob.filter((o) => o.type === "CLARIFICATION").length === 1 ? true : "no clarification";
   });
-  add("declines then replies again: no email after decline", async () => {
+  add("declines then replies again: one revert, then never emailed again", async () => {
     const r = await postJson({ ...ev({}), replies: [{ guest_id: "G002", text: "no", at_minute: 1 }, { guest_id: "G002", text: "no really, sorry", at_minute: 20 }], deterministic: true });
     const ob = (r.body?.outbox ?? []) as { type: string; guest_id: string }[];
-    return ob.filter((o) => o.guest_id === "G002").length === 1 && guests(r)[1].status === "DECLINED" ? true : "re-emailed";
+    const types = ob.filter((o) => o.guest_id === "G002").map((o) => o.type).join(",");
+    return types === "INVITE,ACKNOWLEDGEMENT" && guests(r)[1].status === "DECLINED" ? true : types;
+  });
+  add("every reply gets a revert (attending, decline, clarification)", async () => {
+    const r = await postJson({ ...ev({}), replies: [{ guest_id: "G001", text: "yes +1", at_minute: 2 }, { guest_id: "G002", text: "no", at_minute: 3 }, { guest_id: "G003", text: "maybe", at_minute: 4 }], deterministic: true });
+    const ob = (r.body?.outbox ?? []) as { type: string; guest_id: string; at_minute: number }[];
+    const at = (g: string, m: number) => ob.some((o) => o.guest_id === g && o.at_minute === m && (o.type === "ACKNOWLEDGEMENT" || o.type === "CLARIFICATION"));
+    return at("G001", 2) && at("G002", 3) && at("G003", 4) ? true : "missing revert";
   });
   add("max two reminders; none at/after close", async () => {
     const r = await postJson({ event: { ...SAMPLE_EVENT, reminder_gap_minutes: 5, rsvp_window_minutes: 300 }, guests: SAMPLE_GUESTS, deterministic: true });

@@ -454,7 +454,7 @@ function recordsToTable(sheet: string, list: unknown[], kind: Kind): Table {
   return { sheet, columns: [...cols], rows, layout: "rows" };
 }
 
-const OPTION_KEYS = ["clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies"];
+const OPTION_KEYS = ["clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies", "mode", "live_key"];
 
 export function extractOptions(obj: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};

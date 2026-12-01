@@ -50,6 +50,12 @@ export const COMPONENT_MAP: Actor[] = [
     ai: true,
   },
   {
+    actor: "Inbox Poller",
+    module: "lib/live/engine.ts (ingest)",
+    cells: { Trigger: "Each tick (dashboard poll, /api/tick pinger)", Input: "New Gmail inbox messages", Context: "Sent-email threads, guest addresses", Processing: "Match reply to run + guest by thread or sender, strip quoted text, classify once", Output: "Stored replies with verdicts" },
+    context: ["Gmail inbox"],
+  },
+  {
     actor: "Scheduler",
     module: "lib/lifecycle.ts",
     cells: { Trigger: "Simulated clock minute 0 / gap / 2x gap / window", Context: "reminder_gap_minutes, rsvp_window_minutes", Processing: "Invites, max 2 reminders, 1 clarification, opt-out, late replies", Output: "Timeline + outbox" },
@@ -69,8 +75,9 @@ export const COMPONENT_MAP: Actor[] = [
   },
   {
     actor: "Mailer",
-    module: "lib/templates.ts (simulated send)",
-    cells: { Input: "Approved emails", Processing: "Code-built subjects [EV-ID]; template host email; .eml export", Output: "Guests and host only - never the caterer" },
+    module: "lib/templates.ts + lib/live/mailer.ts (Gmail OAuth)",
+    cells: { Input: "Approved emails", Context: "Connected Gmail account", Processing: "Code-built subjects [EV-ID]; threaded reverts; idempotent keys, retries", Output: "Real email to guests and host only - never the caterer" },
+    context: ["Gmail OAuth"],
   },
 ];
 
@@ -79,11 +86,14 @@ export const FLOWS: [string, string, string][] = [
   ["Host", "Web App", "upload"],
   ["Web App", "Validator", "raw sheets"],
   ["Validator", "Scheduler", "event + guests"],
-  ["Guest", "Rules Classifier", "reply"],
+  ["Guest", "Inbox Poller", "real reply email"],
+  ["Inbox Poller", "Rules Classifier", "reply text"],
   ["Rules Classifier", "Gemini", "unsettled only"],
   ["Gemini", "Scheduler", "verdicts"],
   ["Scheduler", "Seating Engine", "attending parties"],
   ["Seating Engine", "Reviewer", "draft headcount"],
   ["Reviewer", "Mailer", "approved"],
+  ["Scheduler", "Mailer", "revert on every reply"],
+  ["Mailer", "Guest", "invite / revert / reminder"],
   ["Mailer", "Host", "final headcount"],
 ];

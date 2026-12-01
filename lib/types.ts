@@ -89,6 +89,8 @@ export interface ReplyInput {
   text: string;
   at_minute: number;
   index: number;
+  /** stable id (Gmail message id in live mode) */
+  id?: string;
 }
 
 export interface Verdict {
@@ -111,6 +113,8 @@ export type EmailType =
   | "REMINDER"
   | "CLARIFICATION"
   | "WAITLIST"
+  | "ACKNOWLEDGEMENT"
+  | "CONFIRMATION"
   | "ESCALATION"
   | "HEADCOUNT"
   | "ERROR";
@@ -124,7 +128,13 @@ export interface OutboxEmail {
   subject: string;
   body: string;
   reminder_number?: number;
-  status: "PENDING_APPROVAL" | "SIMULATED_SENT";
+  status: "PENDING_APPROVAL" | "SIMULATED_SENT" | "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
+  /** stable idempotency key, e.g. INVITE:G001, REMINDER2:G001, ACK:<reply id> */
+  key?: string;
+  /** reply id this email answers (threaded as a reply in live mode) */
+  in_reply_to?: string;
+  sent_at?: string | null;
+  error?: string | null;
 }
 
 export interface TimelineEntry {
@@ -261,6 +271,9 @@ export const OptionsSchema = z.object({
   seating_policy: z.enum(["strict", "fill"]).catch("strict").default("strict"),
   request_id: z.string().max(200).nullable().catch(null).default(null),
   generate_replies: z.boolean().catch(false).default(false),
+  /** "live" sends real email through the connected Gmail account on the real clock */
+  mode: z.enum(["simulated", "live"]).catch("simulated").default("simulated"),
+  live_key: z.string().max(500).nullable().catch(null).default(null),
 });
 export type Options = z.infer<typeof OptionsSchema>;
 

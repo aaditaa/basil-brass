@@ -13,6 +13,8 @@ export const subjects = {
   waitlist: (e: EventInfo) => `${subjectPrefix(e.event_id)} You're on the waitlist for ${e.event_name}`,
   escalation: (e: EventInfo, guestId: string) => `${subjectPrefix(e.event_id)} ESCALATION [${guestId}]`,
   headcount: (e: EventInfo) => `${subjectPrefix(e.event_id)} Final headcount`,
+  ack: (e: EventInfo) => `${subjectPrefix(e.event_id)} Re: your RSVP for ${e.event_name}`,
+  confirmation: (e: EventInfo) => `${subjectPrefix(e.event_id)} Your seat is confirmed: ${e.event_name}`,
   error: (eventId: string | null) => `${subjectPrefix(eventId)} Cannot process guest list`,
 };
 
@@ -66,6 +68,31 @@ export function waitlistBody(copy: Copy, e: EventInfo, name: string, position: n
     `\n\nYou are on the WAITLIST. Your position: ${position} of ${total} (party of ${partySize}). You do not currently have a confirmed seat. If a seat for your party becomes free we will contact you; otherwise please plan accordingly.` +
     SIGN_OFF
   );
+}
+
+const dietLine = (d: string[]) => (d.length ? ` Dietary needs noted: ${d.map((x) => x.replace(/_/g, " ").toLowerCase()).join(", ")}.` : "");
+
+export function ackAttendingBody(e: EventInfo, name: string, partySize: number, dietary: string[]): string {
+  return (
+    `Dear ${name},\n\nThank you - we have noted that you will attend ${e.event_name} as a party of ${partySize}.${dietLine(dietary)}` +
+    `\n\nSeats are allocated when RSVPs close (VIP guests first, then in the order replies arrived). We will email you then to confirm your seat. If anything changes, just reply to this email.` +
+    SIGN_OFF
+  );
+}
+
+export function ackDeclinedBody(e: EventInfo, name: string): string {
+  return `Dear ${name},\n\nThank you for letting us know you cannot attend ${e.event_name}. We have recorded your reply and will not send you any further reminders. You will be missed.` + SIGN_OFF;
+}
+
+export function lateReplyBody(e: EventInfo, name: string): string {
+  return (
+    `Dear ${name},\n\nThank you for your reply about ${e.event_name}. RSVPs for this event have already closed, so we could not include it in the final headcount. We have passed your reply on to the host, who will contact you directly if a place can be arranged.` +
+    SIGN_OFF
+  );
+}
+
+export function confirmationBody(e: EventInfo, name: string, partySize: number, dietary: string[]): string {
+  return `Dear ${name},\n\nYour seat at ${e.event_name} is confirmed for a party of ${partySize}.${dietLine(dietary)}\n\nWe look forward to welcoming you.` + SIGN_OFF;
 }
 
 export function escalationBody(e: EventInfo, g: { guest_id: string; name: string; email: string }): string {

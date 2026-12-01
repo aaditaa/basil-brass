@@ -1,0 +1,13 @@
+name: Live run tick (backup)
+# Backup timer for live runs. GitHub may delay scheduled runs; use a 1-minute external
+# pinger (see LIVE_SETUP.md) as the primary clock. Set repository variable APP_URL.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    if: ${{ vars.APP_URL != '' }}
+    steps:
+      - run: curl -fsS --max-time 60 "${{ vars.APP_URL }}/api/tick${{ secrets.CRON_SECRET != '' && format('?key={0}', secrets.CRON_SECRET) || '' }}"

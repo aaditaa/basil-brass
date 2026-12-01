@@ -42,10 +42,11 @@ describe("clock and reminders", () => {
 });
 
 describe("reply rules", () => {
-  it("never emails a declined guest again", () => {
+  it("a declined guest gets the one revert to their decline and is never emailed again", () => {
     const out = run(guests(1), [{ guest_id: "G001", text: "Sorry, can't make it", at_minute: 2 }]);
     const mails = emailsTo(out, "G001");
-    expect(mails.map((m) => m.type)).toEqual(["INVITE"]);
+    expect(mails.map((m) => m.type)).toEqual(["INVITE", "ACKNOWLEDGEMENT"]);
+    expect(mails[1].at_minute).toBe(2);
     expect(out.guests[0].status).toBe("DECLINED");
   });
 
@@ -111,13 +112,13 @@ describe("reply rules", () => {
     expect(out.headcount.total).toBe(0);
   });
 
-  it("guest who declines then replies again: latest in-window reply wins, no emails after decline", () => {
+  it("guest who declines then replies again: latest in-window reply wins; no reminders after the decline", () => {
     const out = run(guests(1), [
       { guest_id: "G001", text: "no", at_minute: 2 },
       { guest_id: "G001", text: "Actually yes, I can come!", at_minute: 30 },
     ]);
     expect(out.guests[0].status).toBe("ATTENDING");
-    expect(emailsTo(out, "G001").map((m) => m.type)).toEqual(["INVITE"]);
+    expect(emailsTo(out, "G001").map((m) => m.type)).toEqual(["INVITE", "ACKNOWLEDGEMENT", "ACKNOWLEDGEMENT", "CONFIRMATION"]);
   });
 
   it("empty-string reply gets the one clarification", () => {

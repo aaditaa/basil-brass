@@ -29,7 +29,7 @@ function queryOptions(url: string): Record<string, unknown> {
     const u = new URL(url);
     for (const [k, v] of u.searchParams) {
       const n = normalizeKey(k);
-      if (["clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies"].includes(n)) out[n] = coerceOption(n, v);
+      if (["clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies", "mode", "live_key"].includes(n)) out[n] = coerceOption(n, v);
     }
   } catch {
     /* ignore */
@@ -84,7 +84,7 @@ async function fromJson(obj: unknown, query: Record<string, unknown>): Promise<I
     }
     const parsed = parseJsonBody(rec, "json");
     if (!parsed.guests && !parsed.event) {
-      const meaningful = Object.keys(rec).filter((k) => ![...COLLECTION_ALIASES.replies, "clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies"].includes(normalizeKey(k)));
+      const meaningful = Object.keys(rec).filter((k) => ![...COLLECTION_ALIASES.replies, "clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies", "mode", "live_key"].includes(normalizeKey(k)));
       if (!meaningful.length) throw new InputError("E_NO_INPUT", "The JSON body has no event or guests. Send { event, guests, replies } or { file_base64 }.", [{ code: "E_NO_INPUT", message: "No event or guests in body." }]);
     }
     return { parsed, replies: parsed.replies, options: { ...normaliseJsonOptions(parsed.options), ...query } };
@@ -113,7 +113,7 @@ export async function intakeRequest(req: Request): Promise<Intake> {
     const options: Record<string, unknown> = { ...query };
     for (const [k, v] of fd.entries()) {
       const n = normalizeKey(k);
-      if (typeof v === "string" && ["clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies"].includes(n)) options[n] = coerceOption(n, v);
+      if (typeof v === "string" && ["clock", "deterministic", "seed", "seating_policy", "request_id", "generate_replies", "mode", "live_key"].includes(n)) options[n] = coerceOption(n, v);
     }
     const replyField = [...fd.keys()].find((k) => COLLECTION_ALIASES.replies.includes(normalizeKey(k)));
     const replies = replyField ? await repliesFromForm(fd.get(replyField)) : null;

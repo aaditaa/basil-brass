@@ -11,7 +11,11 @@ import { MAX_PLUS_ONES } from "./classify-rules";
 import { allocateSeats, type SeatRequest } from "./seating";
 import {
   DEFAULT_COPY,
+  ackAttendingBody,
+  ackDeclinedBody,
   clarificationBody,
+  confirmationBody,
+  lateReplyBody,
   escalationBody,
   headcountBody,
   inviteBody,
@@ -58,6 +62,8 @@ interface GuestState {
   lastText: string | null;
   replies: GuestResult["replies"];
   note: string | null;
+  reverts: number;
+  lateAcked: boolean;
 }
 
 export interface LifecycleInput {
@@ -68,6 +74,12 @@ export interface LifecycleInput {
   verdicts: Map<number, Verdict>;
   copy?: Copy;
   policy?: SeatingPolicy;
+  /** real-clock cutoff: only events at or before this minute happen (default: the whole window) */
+  until?: number;
+  /** reply to every guest reply (default true) */
+  reverts?: boolean;
+  /** seat confirmation to seated guests at close (default true) */
+  confirmations?: boolean;
 }
 
 export interface LifecycleOutput {
@@ -79,7 +91,12 @@ export interface LifecycleOutput {
   host_email: { to: string; subject: string; body: string };
   headcount: Headcount;
   dietary: DietaryCount[];
+  /** false while the real-clock window is still open */
+  closed: boolean;
 }
+
+/** Most reverts one guest can trigger - stops loops with auto-responders. */
+export const MAX_REVERTS_PER_GUEST = 4;
 
 /** Reminder minutes that fall strictly before the window closes, capped at two. */
 export function reminderSchedule(gap: number, window: number): number[] {
@@ -93,6 +110,9 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
   const copy = input.copy ?? DEFAULT_COPY;
   const policy = input.policy ?? "strict";
   const W = event.rsvp_window_minutes;
+  const until = input.until ?? Infinity;
+  const reverts = input.reverts !== false;
+  const confirmations = input.confirmations !== false;
   const outbox: OutboxEmail[] = [];
   const timeline: TimelineEntry[] = [];
   const warnings: Issue[] = [];
@@ -120,22 +140,39 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
       lastText: null,
       replies: [],
       note: null,
+      reverts: 0,
+      lateAcked: false,
     };
     states.set(g.guest_id, s);
     byId.set(g.guest_id.toUpperCase(), s);
     byEmail.set(g.email.toLowerCase(), s);
   }
 
-  const send = (e: Omit<OutboxEmail, "id" | "status">) => {
+  const send = (e: Omit<OutboxEmail, "id" | "status"> & { key: string }) => {
     outbox.push({ ...e, id: `m${String(++seq).padStart(4, "0")}`, status: "PENDING_APPROVAL" });
   };
 
   /* ---- minute 0: invites ---- */
   let replySeq = 0;
   const canEmail = (s: GuestState) => s.g.invitable !== false && !s.optedOut && !s.everDeclined;
+  const revert = (s: GuestState, r: ReplyInput, body: string, detail: string) => {
+    if (!reverts || s.g.invitable === false || s.optedOut || s.reverts >= MAX_REVERTS_PER_GUEST) return;
+    s.reverts++;
+    send({
+      key: `ACK:${r.id ?? `r${r.index}`}`,
+      at_minute: r.at_minute,
+      to: s.g.email,
+      guest_id: s.g.guest_id,
+      type: "ACKNOWLEDGEMENT",
+      subject: subjects.ack(event),
+      body,
+      in_reply_to: r.id,
+    });
+    timeline.push({ at_minute: r.at_minute, event: "REVERT_SENT", guest_id: s.g.guest_id, detail });
+  };
   for (const s of states.values()) {
     if (s.g.invitable === false) continue;
-    send({ at_minute: 0, to: s.g.email, guest_id: s.g.guest_id, type: "INVITE", subject: subjects.invite(event), body: inviteBody(copy, event, s.g.name) });
+    send({ key: `INVITE:${s.g.guest_id}`, at_minute: 0, to: s.g.email, guest_id: s.g.guest_id, type: "INVITE", subject: subjects.invite(event), body: inviteBody(copy, event, s.g.name) });
   }
   timeline.push({ at_minute: 0, event: "INVITES_SENT", count: [...states.values()].filter((s) => s.g.invitable !== false).length });
 
@@ -191,6 +228,10 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
         guest_id: s.g.guest_id,
       });
       timeline.push({ at_minute: r.at_minute, event: "LATE_REPLY", guest_id: s.g.guest_id, detail: v.intent });
+      if (!s.lateAcked && v.intent !== "OPT_OUT" && !(v.intent === "UNCLEAR" && !v.hedge && r.text.trim() !== "")) {
+        s.lateAcked = true;
+        revert(s, r, lateReplyBody(event, s.g.name), "late reply");
+      }
       return;
     }
 
@@ -200,6 +241,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
         s.dietary = [...new Set([...s.dietary, ...v.dietary])];
         s.dietaryRaw = [...new Set([...s.dietaryRaw, ...v.dietary_raw])];
         timeline.push({ at_minute: r.at_minute, event: "DIETARY_UPDATED", guest_id: s.g.guest_id });
+        revert(s, r, ackAttendingBody(event, s.g.name, 1 + s.plusOnes, s.dietary), "dietary update noted");
       } else timeline.push({ at_minute: r.at_minute, event: "REPLY_ACKNOWLEDGED", guest_id: s.g.guest_id, detail: "no change to an earlier clear answer" });
       return;
     }
@@ -223,16 +265,22 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
         s.note = "Opted out of all further email.";
         timeline.push({ at_minute: r.at_minute, event: "OPTED_OUT", guest_id: s.g.guest_id });
         break;
-      case "DECLINED":
-        s.everDeclined = true;
+      case "DECLINED": {
+        const already = s.state === "DECLINED";
         s.state = "DECLINED";
         s.attendingSince = null;
         s.plusOnes = 0;
         s.note = null;
+        // the one revert to the decline itself; after it the guest is never emailed again
+        if (!already && !s.everDeclined) revert(s, r, ackDeclinedBody(event, s.g.name), "decline acknowledged");
+        s.everDeclined = true;
         break;
+      }
       case "ATTENDING": {
+        const before = `${s.state}|${s.plusOnes}|${s.dietary.join(",")}`;
         if (s.state !== "ATTENDING") s.attendingSince = r.at_minute;
         s.state = "ATTENDING";
+        s.everDeclined = false; // changed their mind: back on the guest list
         let p = Math.max(0, Math.round(v.plus_ones || 0));
         if (p > MAX_PLUS_ONES || v.clamped) {
           warnings.push({
@@ -251,6 +299,8 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
           s.dietaryRaw = [...new Set([...s.dietaryRaw, ...v.dietary_raw])];
         }
         s.note = null;
+        // revert only when something changed, so an auto-responder cannot start a loop
+        if (before !== `${s.state}|${s.plusOnes}|${s.dietary.join(",")}`) revert(s, r, ackAttendingBody(event, s.g.name, 1 + s.plusOnes, s.dietary), "attendance noted");
         break;
       }
       case "UNCLEAR": {
@@ -258,6 +308,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
           s.dietary = [...new Set([...s.dietary, ...v.dietary])];
           s.dietaryRaw = [...new Set([...s.dietaryRaw, ...v.dietary_raw])];
           timeline.push({ at_minute: r.at_minute, event: "DIETARY_UPDATED", guest_id: s.g.guest_id });
+          revert(s, r, ackAttendingBody(event, s.g.name, 1 + s.plusOnes, s.dietary), "dietary update noted");
           break;
         }
         if (s.state === "DECLINED") {
@@ -280,6 +331,8 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
           s.clarificationSent = true;
           s.note = "Clarifying email sent.";
           send({
+            key: `CLARIFICATION:${s.g.guest_id}`,
+            in_reply_to: r.id,
             at_minute: r.at_minute,
             to: s.g.email,
             guest_id: s.g.guest_id,
@@ -301,6 +354,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
   /* ---- reminders ---- */
   const schedule = reminderSchedule(event.reminder_gap_minutes, W);
   schedule.forEach((m, i) => {
+    if (m > until) return;
     drainUntil(m);
     const n = i + 1;
     let count = 0;
@@ -309,6 +363,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
       s.remindersSent++;
       count++;
       send({
+        key: `REMINDER${n}:${s.g.guest_id}`,
         at_minute: m,
         to: s.g.email,
         guest_id: s.g.guest_id,
@@ -322,6 +377,15 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
   });
   for (let n = schedule.length + 1; n <= MAX_REMINDERS; n++) {
     timeline.push({ at_minute: n * event.reminder_gap_minutes, event: `REMINDER_${n}_NOT_SENT`, count: 0, detail: `minute ${n * event.reminder_gap_minutes} is at or after window close (${W})` });
+  }
+
+  /* ---- still open on the real clock: provisional view, no close emails ---- */
+  if (until < W) {
+    drainUntil(until);
+    const prov = finalizeSeating({ event, policy, rows: [...states.values()].map((s) => toResult(s)) });
+    const provisional = prov.guests.map((g) => (g.status === "NO_REPLY" ? g : { ...g, note: g.note ?? "Provisional until the RSVP window closes." }));
+    timeline.sort((a, b) => a.at_minute - b.at_minute);
+    return { guests: provisional, outbox, timeline, warnings, escalations: [], host_email: prov.host_email, headcount: prov.headcount, dietary: prov.dietary, closed: false };
   }
 
   /* ---- close ---- */
@@ -345,6 +409,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
     if (g.opted_out || (st && !canEmail(st))) continue;
     wlSent++;
     send({
+      key: `WAITLIST:${g.guest_id}`,
       at_minute: W,
       to: g.email,
       guest_id: g.guest_id,
@@ -355,17 +420,29 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
   }
   if (waitlisted.length) timeline.push({ at_minute: W, event: "WAITLIST_NOTIFIED", count: wlSent });
 
+  // seat confirmations
+  if (confirmations) {
+    let conf = 0;
+    for (const g of fin.guests) {
+      const st = states.get(g.guest_id);
+      if (g.status !== "ATTENDING" || !st || !canEmail(st)) continue;
+      conf++;
+      send({ key: `CONFIRMATION:${g.guest_id}`, at_minute: W, to: g.email, guest_id: g.guest_id, type: "CONFIRMATION", subject: subjects.confirmation(event), body: confirmationBody(event, g.name, g.party_size, g.dietary) });
+    }
+    if (conf) timeline.push({ at_minute: W, event: "SEATS_CONFIRMED", count: conf });
+  }
+
   // escalations
   for (const e of fin.escalations) {
-    send({ at_minute: W, to: e.to, guest_id: e.guest_id, type: "ESCALATION", subject: e.subject, body: e.body });
+    send({ key: `ESCALATION:${e.guest_id}`, at_minute: W, to: e.to, guest_id: e.guest_id, type: "ESCALATION", subject: e.subject, body: e.body });
     timeline.push({ at_minute: W, event: "ESCALATION_SENT", guest_id: e.guest_id });
   }
 
-  send({ at_minute: W, to: event.host_email, guest_id: null, type: "HEADCOUNT", subject: fin.host_email.subject, body: fin.host_email.body });
+  send({ key: "HEADCOUNT", at_minute: W, to: event.host_email, guest_id: null, type: "HEADCOUNT", subject: fin.host_email.subject, body: fin.host_email.body });
   timeline.push({ at_minute: W, event: "HOST_REPORT_SENT", count: fin.headcount.total });
 
-  // late replies, after close
-  while (ri < sorted.length) handleReply(sorted[ri++]);
+  // late replies, after close (on the real clock only those received so far)
+  while (ri < sorted.length && sorted[ri].at_minute <= until) handleReply(sorted[ri++]);
 
   // keep late replies visible on the guest record
   const lateMap = new Map<string, GuestResult["replies"]>();
@@ -373,7 +450,7 @@ export function runLifecycle(input: LifecycleInput): LifecycleOutput {
   const guestsOut = fin.guests.map((g) => ({ ...g, replies: lateMap.get(g.guest_id) ?? g.replies }));
 
   timeline.sort((a, b) => a.at_minute - b.at_minute);
-  return { guests: guestsOut, outbox, timeline, warnings, escalations: fin.escalations, host_email: fin.host_email, headcount: fin.headcount, dietary: fin.dietary };
+  return { guests: guestsOut, outbox, timeline, warnings, escalations: fin.escalations, host_email: fin.host_email, headcount: fin.headcount, dietary: fin.dietary, closed: true };
 
   function toResult(s: GuestState): GuestResult {
     const requested = s.state === "ATTENDING";

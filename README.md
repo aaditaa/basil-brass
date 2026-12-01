@@ -4,6 +4,8 @@ A host uploads one event workbook. The system emails every guest, reads their pl
 
 **Live app:** `<VERCEL_URL>` · **Health:** `<VERCEL_URL>/api/health` · **Repo:** `<GITHUB_URL>`
 
+> **Two modes.** *Simulated* (default): the whole RSVP window runs on a simulated clock inside one request and nothing is sent, which is ideal for automated grading. *Live* (`mode: "live"` plus the run key): real email from the connected Gmail account to the actual addresses in the sheet. Replies are read from the inbox, **every reply gets a revert in its thread**, reminders go out on the real clock, and the host receives the final headcount at close. Setup: [LIVE_SETUP.md](LIVE_SETUP.md).
+
 > **The caterer is never contacted.** The owner wants the caterer to receive the number, but the constraints forbid the system from contacting the caterer. The constraint wins: the system emails **guests and the host only**, and the host forwards the `[EV-01] Final headcount` email to the caterer. There is no caterer address anywhere in the app.
 
 ## What it does
@@ -13,8 +15,8 @@ A host uploads one event workbook. The system emails every guest, reads their pl
 | 0 | Invite to every guest |
 | `reminder_gap_minutes` | Reminder 1 to anyone who has not replied |
 | `2 × reminder_gap_minutes` | Reminder 2 to anyone still silent (only if before close) |
-| any reply | Classified; an unclear reply gets exactly **one** clarifying email on receipt |
-| `rsvp_window_minutes` | Window closes: seats allocated, waitlist told, unreplied VIPs escalated, host report sent |
+| any reply | Classified, and answered at once in the same thread (the revert): attendance noted, decline acknowledged, or, if unclear, exactly **one** clarifying email |
+| `rsvp_window_minutes` | Window closes: seats allocated, seated guests confirmed, waitlist told, unreplied VIPs escalated, host report sent |
 
 The whole window runs on a **simulated clock inside one request**, so a grading script that posts once sees the finished 45-minute window in the response. The clock is a pure function of the input.
 
@@ -49,7 +51,7 @@ Next.js 15 (App Router) · TypeScript strict · Tailwind CSS 4 · ExcelJS · Zod
 npm install
 cp .env.example .env.local   # then put your key in .env.local
 npm run dev                  # http://localhost:3000
-npm test                     # 130 tests
+npm test                     # 146 tests
 npm run build
 npm run samples              # regenerates /samples
 npm run selftest -- http://localhost:3000
@@ -109,6 +111,8 @@ Subject `[EV-01] Final headcount`. Escalations: `[EV-01] ESCALATION [G004]`. Eve
 **Errors (400):** `{ ok:false, error_code, message, errors:[{code, sheet, row, column, message}], guests:[], warnings:[], host_email }`. The host error email (`[EV-01] Cannot process guest list`, or `[UNKNOWN] …`) lists one line per problem; no guest is emailed.
 
 ### Other routes
+
+Live mode: `GET /api/live/status` · `GET /api/runs/:id` (current state; also advances the run) · `GET|POST /api/tick` (poll inbox, revert, remind, close) · `GET /api/auth/google/start?key=ADMIN_KEY` (owner connects Gmail).
 
 `GET /api/health` · `GET /api/schema` · `GET /api/example` · `GET /api/sample` (.xlsx) · `POST /api/classify {text}` · `POST /api/export {run, format: xlsx|csv|json|eml}`. CORS is open, preflight handled, 60 requests/minute/IP (429 JSON), unknown `/api/*` paths return JSON 404.
 

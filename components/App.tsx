@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { finalizeSeating } from "@/lib/lifecycle";
 import { generateReplies, REPLY_POOL } from "@/lib/replygen";
 import type { ErrorResult, Issue, OutboxEmail, RunResult } from "@/lib/types";
+import LivePanel from "./LivePanel";
 
 type Tab = "upload" | "json" | "sample";
 interface SimReply {
@@ -35,6 +36,8 @@ const typeColor: Record<string, string> = {
   REMINDER: "text-indigo-700 dark:text-indigo-300",
   CLARIFICATION: "text-violet-700 dark:text-violet-300",
   WAITLIST: "text-amber-700 dark:text-amber-300",
+  ACKNOWLEDGEMENT: "text-teal-700 dark:text-teal-300",
+  CONFIRMATION: "text-emerald-700 dark:text-emerald-300",
   ESCALATION: "text-rose-700 dark:text-rose-300 font-semibold",
   HEADCOUNT: "text-emerald-700 dark:text-emerald-300 font-semibold",
   ERROR: "text-rose-700 dark:text-rose-300 font-semibold",
@@ -614,6 +617,8 @@ export default function App() {
           </section>
         </>
       )}
+
+      <LivePanel base={base} deterministic={deterministic} policy={policy} />
 
       {!run && !failure && !loading && (
         <p className="text-center text-sm text-stone-500">

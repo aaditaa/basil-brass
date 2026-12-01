@@ -71,7 +71,7 @@ describe("lifecycle regressions", () => {
       { guest_id: "G001", text: "No", at_minute: 5 },
       { guest_id: "G001", text: "maybe", at_minute: 10 },
     ]);
-    expect(emailsTo(out, "G001").map((m) => m.type)).toEqual(["INVITE"]);
+    expect(emailsTo(out, "G001").map((m) => m.type)).toEqual(["INVITE", "ACKNOWLEDGEMENT"]);
     expect(out.guests[0].status).toBe("DECLINED");
   });
 

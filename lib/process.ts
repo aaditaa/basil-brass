@@ -11,6 +11,8 @@ import { generateReplies } from "./replygen";
 import { errorBody, subjects } from "./templates";
 import { OptionsSchema, VERSION, type ErrorResult, type Issue, type OutboxEmail, type RunResult, type Verdict } from "./types";
 import { normalizeReplies, primaryError, validate } from "./validate";
+import { LiveError, liveKeyCheck, startLiveRun } from "./live/engine";
+import { getMailer } from "./live/mailer";
 
 const CACHE_MAX = 200;
 const runCache = new Map<string, RunResult>();
@@ -81,17 +83,44 @@ export async function processParsed(parsed: Parsed, extra: ProcessExtra = {}): P
     return { status: 200, body: { ...cached, meta: { ...cached.meta, cached: true } } };
   }
 
+  const live = opts.mode === "live" || opts.clock === "real";
+  const key = live ? liveKeyCheck(opts.live_key) : { ok: false, reason: null };
+  if (live && !key.ok) {
+    return { status: 403, body: { ...errorResult([{ code: "E_LIVE_KEY", message: key.reason! }], [], { eventId: null, hostEmail: null, started, format: parsed.format }), outbox: [], host_email: null, error_code: "E_LIVE_KEY" as never } };
+  }
+
   const v = validate(parsed);
   if (v.errors.length || !v.event) {
-    return {
-      status: 400,
-      body: errorResult(v.errors.length ? v.errors : [{ code: "E_NO_EVENT_ROW", message: "No usable event row." }], v.warnings, {
-        eventId: v.eventIdHint,
-        hostEmail: v.hostEmailHint,
-        started,
-        format: parsed.format,
-      }),
-    };
+    const body = errorResult(v.errors.length ? v.errors : [{ code: "E_NO_EVENT_ROW", message: "No usable event row." }], v.warnings, {
+      eventId: v.eventIdHint,
+      hostEmail: v.hostEmailHint,
+      started,
+      format: parsed.format,
+    });
+    // live mode: the host really receives the error email; no guest is ever emailed
+    if (live && v.hostEmailHint && body.host_email) {
+      try {
+        await getMailer().send({ to: v.hostEmailHint, subject: body.host_email.subject, body: body.host_email.body });
+        body.outbox = body.outbox.map((o) => ({ ...o, status: "SENT", sent_at: new Date().toISOString() }));
+      } catch (e) {
+        body.outbox = body.outbox.map((o) => ({ ...o, status: "FAILED", error: (e as Error).message }));
+      }
+    }
+    return { status: 400, body };
+  }
+
+  if (live) {
+    try {
+      const view = await startLiveRun({ event: v.event, guests: v.guests, deterministic: opts.deterministic, seating_policy: opts.seating_policy, startedBy: "api" });
+      view.warnings = [...v.warnings, ...view.warnings];
+      return { status: 200, body: view };
+    } catch (e) {
+      if (e instanceof LiveError) {
+        const body = errorResult([{ code: e.code, message: e.message }], v.warnings, { eventId: v.event.event_id, hostEmail: null, started, format: parsed.format });
+        return { status: e.status, body: { ...body, outbox: [], host_email: null, error_code: e.code as never } };
+      }
+      throw e;
+    }
   }
   const event = v.event;
   const warnings: Issue[] = [...v.warnings];

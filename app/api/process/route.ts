@@ -16,7 +16,9 @@ export const POST = withApi(async (req: Request) => {
     if (e instanceof InputError) return json(inputErrorResult(e, started, req.headers.get("content-type") ?? "unknown"), 400);
     throw e;
   }
-  const out = await processParsed(intake.parsed, { replies: intake.replies, options: intake.options, started });
+  const headerKey = req.headers.get("x-live-key");
+  const options = headerKey ? { ...intake.options, live_key: headerKey } : intake.options;
+  const out = await processParsed(intake.parsed, { replies: intake.replies, options, started });
   return json(out.body, out.status);
 });
 export const GET = withApi(() =>
