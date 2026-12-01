@@ -1,8 +1,19 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
 export const DEFAULT_MODEL = "gemini-3.8-flash";
 export const MODEL_CHAIN = ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
-const TIMEOUT_MS = 20_000;
+/** per-model attempt; a slow model hands over to the next one in the chain */
+const TIMEOUT_MS = 12_000;
+/** whole call, all models included - stays well inside the 60 s function limit */
+const TOTAL_BUDGET_MS = 40_000;
+
+/** Lowest reasoning effort each model family accepts: 2.x uses a token budget, 3.x a level. */
+export function thinkingFor(model: string): { thinkingBudget?: number; thinkingLevel?: ThinkingLevel } {
+  if (/gemini-2\.5-pro/.test(model)) return { thinkingBudget: 128 };
+  if (/gemini-2\./.test(model)) return { thinkingBudget: 0 };
+  if (/pro/.test(model)) return { thinkingLevel: ThinkingLevel.LOW };
+  return { thinkingLevel: ThinkingLevel.MINIMAL };
+}
 
 export interface CallResult {
   text: string;
@@ -47,11 +58,17 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
   const first = configuredModel();
   const chain = [first, ...MODEL_CHAIN.filter((m) => m !== first)];
   let lastErr: unknown = null;
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  let timedOut = false;
 
   for (const model of chain) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let thinking: "on" | "off" = "on";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const left = deadline - Date.now();
+      if (left < 2_000) break;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+      const timer = setTimeout(() => ctrl.abort(), Math.min(TIMEOUT_MS, left));
+      const t0 = Date.now();
       try {
         const res = await ai.models.generateContent({
           model,
@@ -61,12 +78,14 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
             responseSchema: schema,
             temperature: opts.temperature ?? 0,
             abortSignal: ctrl.signal,
+            // classification needs no long reasoning; thinking makes Flash models slow
+            ...(thinking === "on" ? { thinkingConfig: thinkingFor(model) } : {}),
           },
         });
         clearTimeout(timer);
         const text = res.text ?? "";
         if (!text.trim()) throw new AiError("empty_response", "Model returned an empty response");
-        if (model !== first) console.info(`[ai] model ${first} unavailable; answered by ${model}`);
+        console.info(`[ai] ${model} answered in ${Date.now() - t0} ms${model !== first ? ` (fallback from ${first})` : ""}`);
         return {
           text,
           model,
@@ -75,8 +94,17 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
       } catch (e) {
         clearTimeout(timer);
         lastErr = e;
-        if (ctrl.signal.aborted) throw new AiError("timeout", `Gemini call timed out after ${TIMEOUT_MS / 1000}s`);
+        const msg = String((e as Error)?.message ?? e);
+        console.warn(`[ai] ${model} attempt ${attempt + 1} failed after ${Date.now() - t0} ms: ${ctrl.signal.aborted ? "timeout" : msg.slice(0, 160)}`);
+        if (ctrl.signal.aborted) {
+          timedOut = true;
+          break; // slow model: try the next one in the chain
+        }
         if (isNotFound(e)) break; // next model in chain
+        if (thinking === "on" && /thinking/i.test(msg) && statusOf(e) === 400) {
+          thinking = "off"; // model rejects this thinking setting: retry without it
+          continue;
+        }
         const st = statusOf(e);
         if ((st === 429 || (st !== null && st >= 500)) && attempt === 0) {
           await sleep(800 + Math.floor(Math.random() * 400));
@@ -88,6 +116,7 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
       }
     }
   }
+  if (timedOut) throw new AiError("timeout", `No Gemini model answered within ${TIMEOUT_MS / 1000}s per model (${chain.join(" -> ")})`);
   throw new AiError("model_not_found", `No model in the chain answered (${chain.join(" -> ")}): ${String((lastErr as Error)?.message ?? "").slice(0, 120)}`);
 }
 
