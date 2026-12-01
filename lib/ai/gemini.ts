@@ -7,12 +7,13 @@ const TIMEOUT_MS = 12_000;
 /** whole call, all models included - stays well inside the 60 s function limit */
 const TOTAL_BUDGET_MS = 40_000;
 
-/** Lowest reasoning effort each model family accepts: 2.x uses a token budget, 3.x a level. */
-export function thinkingFor(model: string): { thinkingBudget?: number; thinkingLevel?: ThinkingLevel } {
-  if (/gemini-2\.5-pro/.test(model)) return { thinkingBudget: 128 };
-  if (/gemini-2\./.test(model)) return { thinkingBudget: 0 };
-  if (/pro/.test(model)) return { thinkingLevel: ThinkingLevel.LOW };
-  return { thinkingLevel: ThinkingLevel.MINIMAL };
+type Thinking = { thinkingBudget?: number; thinkingLevel?: ThinkingLevel } | null;
+/** Lowest reasoning effort first; 2.x models take a token budget, 3.x a level. null = model default. */
+export function thinkingLadder(model: string): Thinking[] {
+  if (/gemini-2\.5-pro/.test(model)) return [{ thinkingBudget: 128 }, null];
+  if (/gemini-2\./.test(model)) return [{ thinkingBudget: 0 }, null];
+  if (/pro/.test(model)) return [{ thinkingLevel: ThinkingLevel.LOW }, null];
+  return [{ thinkingLevel: ThinkingLevel.MINIMAL }, { thinkingLevel: ThinkingLevel.LOW }, null];
 }
 
 export interface CallResult {
@@ -62,13 +63,16 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
   let timedOut = false;
 
   for (const model of chain) {
-    let thinking: "on" | "off" = "on";
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // MINIMAL -> LOW -> model default, stepping down only when the model rejects the setting
+    const levels = thinkingLadder(model);
+    let level = 0;
+    for (let attempt = 0; attempt < 5; attempt++) {
       const left = deadline - Date.now();
       if (left < 2_000) break;
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), Math.min(TIMEOUT_MS, left));
       const t0 = Date.now();
+      const thinkingConfig = levels[level];
       try {
         const res = await ai.models.generateContent({
           model,
@@ -79,7 +83,7 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
             temperature: opts.temperature ?? 0,
             abortSignal: ctrl.signal,
             // classification needs no long reasoning; thinking makes Flash models slow
-            ...(thinking === "on" ? { thinkingConfig: thinkingFor(model) } : {}),
+            ...(thinkingConfig ? { thinkingConfig } : {}),
           },
         });
         clearTimeout(timer);
@@ -100,11 +104,11 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
           timedOut = true;
           break; // slow model: try the next one in the chain
         }
-        if (isNotFound(e)) break; // next model in chain
-        if (thinking === "on" && /thinking/i.test(msg) && statusOf(e) === 400) {
-          thinking = "off"; // model rejects this thinking setting: retry without it
+        if (/thinking/i.test(msg) && statusOf(e) === 400 && level < levels.length - 1) {
+          level++; // model rejects this thinking setting: try the next one down
           continue;
         }
+        if (isNotFound(e)) break; // next model in chain
         const st = statusOf(e);
         if ((st === 429 || (st !== null && st >= 500)) && attempt === 0) {
           await sleep(800 + Math.floor(Math.random() * 400));
