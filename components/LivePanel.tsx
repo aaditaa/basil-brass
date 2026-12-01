@@ -85,12 +85,15 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
     };
   }, [runId]);
 
+  // two-step inline confirmation: browsers can silently suppress window.confirm()
+  const [confirming, setConfirming] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+
   const start = async () => {
-    if (!base) return;
-    const real = base.guests.filter((g) => /@/.test(g.email)).length;
-    if (!window.confirm(`Send REAL emails from ${status?.sender ?? "the connected Gmail"} to ${real} guest address(es) in this sheet, and the final headcount to ${host.trim()}?`)) return;
+    if (!liveBase) return;
     setBusy(true);
     setErr(null);
+    setInfo("Starting the live run and sending invites…");
     try {
       sessionStorage.setItem("bb_live_key", key);
       const res = await fetch("/api/process", {
@@ -98,23 +101,33 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
         headers: { "content-type": "application/json", ...(key ? { "x-live-key": key } : {}) },
         body: JSON.stringify({ ...liveBase, mode: "live", deterministic, seating_policy: policy }),
       });
-      const j = await res.json();
+      const text = await res.text();
+      let j: { ok?: boolean; error_code?: string; message?: string; run_id?: string } & Record<string, unknown>;
+      try {
+        j = JSON.parse(text);
+      } catch {
+        throw new Error(`Server returned ${res.status} without JSON`);
+      }
       if (!j.ok) throw new Error(`${j.error_code}: ${j.message}`);
-      setLive(j);
-      setRunId(j.run_id);
-      sessionStorage.setItem("bb_live_run", j.run_id);
+      if (!("live" in j)) throw new Error("The server ran a preview instead of a live run. Refresh the page and try again.");
+      setInfo(null);
+      setLive(j as unknown as LiveRun);
+      setRunId(j.run_id ?? null);
+      sessionStorage.setItem("bb_live_run", j.run_id ?? "");
       loadStatus();
     } catch (e) {
+      setInfo(null);
       setErr((e as Error).message);
     } finally {
       setBusy(false);
+      setConfirming(false);
     }
   };
 
   const dummies = liveBase ? [liveBase.event.host_email, ...liveBase.guests.map((g) => g.email)].filter((e) => /@/.test(e) && isDummyAddress(e)) : [];
   const realGuests = base ? base.guests.filter((g) => /@.+\./.test(g.email) && !isDummyAddress(g.email)).length : 0;
   const checks: [boolean, string, string][] = [
-    [Boolean(status?.mail_connected && status?.store === "postgres"), "Gmail connected", status?.mail_connected ? `Sends as ${status.sender}` : status?.mail_reason ?? "checking…"],
+    [Boolean(status?.mail_connected && status?.store !== "unavailable"), "Gmail connected", status?.mail_connected ? `Sends as ${status.sender}` : status?.mail_reason ?? "checking…"],
     [Boolean(base), "Workbook loaded", base ? `${base.event.event_id} · ${realGuests} guest${realGuests === 1 ? "" : "s"} to email · window ${base.event.rsvp_window_minutes} min` : "Upload your workbook above (it previews first)"],
     [Boolean(base) && hostValid && dummies.length === 0, "Real addresses only", !base ? "Checked after upload" : !hostValid ? "Enter a valid host email below" : dummies.length ? `Replace placeholder: ${dummies.slice(0, 3).join(", ")}${dummies.length > 3 ? "…" : ""}` : `Host report goes to ${host.trim()}`],
     ...(status?.key_required ? ([[Boolean(key), "Run key entered", key ? "Will be checked by the server" : "The LIVE_RUN_KEY you set in Vercel"]] as [boolean, string, string][]) : []),
@@ -196,9 +209,23 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
             <input type="password" value={key} onChange={(e) => setKey(e.target.value)} className="input w-56 py-1" autoComplete="off" />
           </label>
         )}
-        <button className="btn-primary py-1.5" onClick={start} disabled={busy || !ready}>
-          {busy ? "Sending invites…" : "Approve & start live run"}
-        </button>
+        {!confirming ? (
+          <button className="btn-primary py-1.5" onClick={() => setConfirming(true)} disabled={busy || !ready}>
+            Approve & start live run
+          </button>
+        ) : (
+          <span className="flex flex-wrap items-center gap-2 rounded-md border border-accent/40 bg-accent-soft px-3 py-1.5">
+            <span className="text-xs">
+              Send <strong>real</strong> email from {status?.sender} to {realGuests} guest{realGuests === 1 ? "" : "s"}; headcount to {host.trim()}?
+            </span>
+            <button className="btn-primary py-1" onClick={start} disabled={busy}>
+              {busy ? "Sending…" : "Yes, send"}
+            </button>
+            <button className="btn-quiet py-1" onClick={() => setConfirming(false)} disabled={busy}>
+              Cancel
+            </button>
+          </span>
+        )}
         {!ready && !busy && <span className="text-xs text-subtle">Fix the ✕ items above to enable sending.</span>}
         {base && host.trim() !== sheetHost && (
           <span id="host-help" className="w-full text-xs text-subtle">
@@ -219,6 +246,11 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
           </label>
         ) : null}
       </div>
+      {info && (
+        <p role="status" className="mt-3 flex items-center gap-2 text-sm text-accent">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" /> {info}
+        </p>
+      )}
       {err && (
         <p role="alert" className="mt-3 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
           {err}
