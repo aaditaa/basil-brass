@@ -20,7 +20,7 @@ const SEND_CONCURRENCY = 4;
 const GUEST_FACING = new Set(["INVITE", "REMINDER", "CLARIFICATION", "ACKNOWLEDGEMENT", "WAITLIST", "CONFIRMATION"]);
 
 export const limits = () => ({
-  maxGuests: Number(process.env.LIVE_MAX_GUESTS ?? 100),
+  maxGuests: Number(process.env.LIVE_MAX_GUESTS ?? 150),
   maxRunsPerDay: Number(process.env.LIVE_MAX_RUNS_PER_DAY ?? 10),
 });
 
@@ -35,9 +35,13 @@ export class LiveError extends Error {
 }
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
+/** The run key is opt-in: set LIVE_REQUIRE_KEY=true (with LIVE_RUN_KEY) to require it. */
+export const keyRequired = () => /^(1|true|yes|on)$/i.test(process.env.LIVE_REQUIRE_KEY?.trim() ?? "");
+
 export function liveKeyCheck(provided: string | null | undefined): { ok: boolean; reason: string | null } {
+  if (!keyRequired()) return { ok: true, reason: null };
   const key = process.env.LIVE_RUN_KEY?.trim();
-  if (!key) return { ok: false, reason: "Live sending is disabled: LIVE_RUN_KEY is not configured on the server." };
+  if (!key) return { ok: false, reason: "Live sending is locked: LIVE_REQUIRE_KEY is on but LIVE_RUN_KEY is not configured on the server." };
   if (!provided) return { ok: false, reason: "Live runs need the run key (form field live_key, JSON live_key, or header X-Live-Key)." };
   return timingSafeEqual(digest(provided.trim()), digest(key)) ? { ok: true, reason: null } : { ok: false, reason: "The live run key is wrong." };
 }
@@ -52,7 +56,8 @@ export async function liveStatus() {
   const s = storeUsable();
   const mail = await getMailer().status();
   return {
-    enabled: Boolean(process.env.LIVE_RUN_KEY?.trim()) && s.ok && mail.connected,
+    enabled: s.ok && mail.connected && (!keyRequired() || Boolean(process.env.LIVE_RUN_KEY?.trim())),
+    key_required: keyRequired(),
     key_configured: Boolean(process.env.LIVE_RUN_KEY?.trim()),
     // presence only, never values
     config: {

@@ -7,6 +7,7 @@ import { isDummyAddress } from "@/lib/addresses";
 
 interface LiveStatus {
   enabled: boolean;
+  key_required: boolean;
   key_configured: boolean;
   store: string;
   store_reason: string | null;
@@ -88,7 +89,7 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
       sessionStorage.setItem("bb_live_key", key);
       const res = await fetch("/api/process", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-live-key": key },
+        headers: { "content-type": "application/json", ...(key ? { "x-live-key": key } : {}) },
         body: JSON.stringify({ ...base, mode: "live", deterministic, seating_policy: policy }),
       });
       const j = await res.json();
@@ -110,7 +111,7 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
     [Boolean(status?.mail_connected && status?.store === "postgres"), "Gmail connected", status?.mail_connected ? `Sends as ${status.sender}` : status?.mail_reason ?? "checking…"],
     [Boolean(base), "Workbook loaded", base ? `${base.event.event_id} · ${realGuests} guest${realGuests === 1 ? "" : "s"} to email · window ${base.event.rsvp_window_minutes} min` : "Upload your workbook above (it previews first)"],
     [Boolean(base) && dummies.length === 0, "Real addresses only", !base ? "Checked after upload" : dummies.length ? `Replace placeholder: ${dummies.slice(0, 3).join(", ")}${dummies.length > 3 ? "…" : ""}` : `Host report goes to ${base.event.host_email}`],
-    [Boolean(key), "Run key entered", key ? "Will be checked by the server" : "The LIVE_RUN_KEY you set in Vercel"],
+    ...(status?.key_required ? ([[Boolean(key), "Run key entered", key ? "Will be checked by the server" : "The LIVE_RUN_KEY you set in Vercel"]] as [boolean, string, string][]) : []),
   ];
   const ready = Boolean(status?.enabled) && checks.every(([ok]) => ok);
 
@@ -127,7 +128,7 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
             <>
               <span className={status.mail_connected ? "chip-ok" : "chip-err"}>{status.mail_connected ? `gmail · ${status.sender}` : "gmail not connected"}</span>
               <span className={status.store === "postgres" ? "chip-ok" : "chip-warn"}>store · {status.store}</span>
-              <span className={status.key_configured ? "chip-ok" : "chip-err"}>run key {status.key_configured ? "set" : "missing"}</span>
+              {status.key_required && <span className={status.key_configured ? "chip-ok" : "chip-err"}>run key required</span>}
               <span className="chip-muted">
                 ≤{status.limits.maxGuests} guests · {status.limits.maxRunsPerDay}/day
               </span>
@@ -157,7 +158,7 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
         </div>
       )}
 
-      <div className="mt-5 tiles grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={`mt-5 tiles grid-cols-1 sm:grid-cols-2 ${checks.length > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         {checks.map(([ok, title, detail]) => (
           <div key={title} className="tile py-3">
             <div className="flex items-center gap-2 text-sm">
@@ -170,10 +171,12 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
-        <label className="flex items-center gap-2">
-          <span className="eyebrow">Run key</span>
-          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} className="input w-56 py-1" autoComplete="off" />
-        </label>
+        {status?.key_required && (
+          <label className="flex items-center gap-2">
+            <span className="eyebrow">Run key</span>
+            <input type="password" value={key} onChange={(e) => setKey(e.target.value)} className="input w-56 py-1" autoComplete="off" />
+          </label>
+        )}
         <button className="btn-primary py-1.5" onClick={start} disabled={busy || !ready}>
           {busy ? "Sending invites…" : "Approve & start live run"}
         </button>

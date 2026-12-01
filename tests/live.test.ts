@@ -41,10 +41,18 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   delete process.env.LIVE_RUN_KEY;
+  delete process.env.LIVE_REQUIRE_KEY;
 });
 
 describe("live mode", () => {
-  it("refuses without the run key and sends nothing", async () => {
+  it("starts with no key at all by default", async () => {
+    const res = await startLive({ live_key: undefined });
+    expect(res.status).toBe(200);
+    expect(mailer.sent).toHaveLength(3);
+  });
+
+  it("when LIVE_REQUIRE_KEY is on, refuses a wrong key and sends nothing", async () => {
+    process.env.LIVE_REQUIRE_KEY = "true";
     const res = await startLive({ live_key: "wrong" });
     expect(res.status).toBe(403);
     expect((await res.json()).error_code).toBe("E_LIVE_KEY");
@@ -60,7 +68,8 @@ describe("live mode", () => {
     expect(mailer.sent).toHaveLength(0);
   });
 
-  it("is disabled when no LIVE_RUN_KEY is configured", async () => {
+  it("is locked when the key is required but none is configured", async () => {
+    process.env.LIVE_REQUIRE_KEY = "true";
     delete process.env.LIVE_RUN_KEY;
     const res = await startLive();
     expect(res.status).toBe(403);

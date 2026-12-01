@@ -4,7 +4,7 @@ A host uploads one event workbook. The system emails every guest, reads their pl
 
 **Live app:** `https://basil-and-brass-rsvp.vercel.app` · **Health:** `https://basil-and-brass-rsvp.vercel.app/api/health` · **Repo:** `https://github.com/aaditaa/basil-brass`
 
-> **Two modes.** *Simulated* (default): the whole RSVP window runs on a simulated clock inside one request and nothing is sent, which is ideal for automated grading. *Live* (`mode: "live"` plus the run key): real email from the connected Gmail account to the actual addresses in the sheet. Replies are read from the inbox, **every reply gets a revert in its thread**, reminders go out on the real clock, and the host receives the final headcount at close. Setup: [LIVE_SETUP.md](LIVE_SETUP.md).
+> **Two modes.** *Simulated* (default): the whole RSVP window runs on a simulated clock inside one request and nothing is sent, which is ideal for automated grading. *Live* (`mode: "live"`): real email from the connected Gmail account to the actual addresses in the sheet. Replies are read from the inbox, **every reply gets a revert in its thread**, reminders go out on the real clock, and the host receives the final headcount at close. Setup: [LIVE_SETUP.md](LIVE_SETUP.md).
 
 > **The caterer is never contacted.** The owner wants the caterer to receive the number, but the constraints forbid the system from contacting the caterer. The constraint wins: the system emails **guests and the host only**, and the host forwards the `[EV-01] Final headcount` email to the caterer. There is no caterer address anywhere in the app.
 
@@ -51,7 +51,7 @@ Next.js 15 (App Router) · TypeScript strict · Tailwind CSS 4 · ExcelJS · Zod
 npm install
 cp .env.example .env.local   # then put your key in .env.local
 npm run dev                  # http://localhost:3000
-npm test                     # 149 tests
+npm test                     # 150 tests
 npm run build
 npm run samples              # regenerates /samples
 npm run selftest -- http://localhost:3000

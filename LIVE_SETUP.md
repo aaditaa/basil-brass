@@ -40,11 +40,12 @@ The tables (`bb_runs`, `bb_emails`, `bb_inbound`, `bb_settings`) are created aut
 | `GOOGLE_CLIENT_SECRET` | from step 1 |
 | `DATABASE_URL` | from step 2 (set automatically by the Neon integration) |
 | `ADMIN_KEY` | a long random string you keep to yourself; only used to connect Gmail |
-| `LIVE_RUN_KEY` | a long random string you give the prof; required to start a live run |
+| `LIVE_REQUIRE_KEY` | optional; `true` makes a run key mandatory for live runs (off by default) |
+| `LIVE_RUN_KEY` | only used when `LIVE_REQUIRE_KEY=true` |
 | `APP_URL` | `https://basil-and-brass-rsvp.vercel.app` (must match the redirect URI exactly) |
 | `CRON_SECRET` | optional; if set, `/api/tick` needs `?key=<it>` |
 | `MAIL_FROM_NAME` | optional display name, default `Basil & Brass RSVP` |
-| `LIVE_MAX_GUESTS` / `LIVE_MAX_RUNS_PER_DAY` | optional caps, default 100 and 10 |
+| `LIVE_MAX_GUESTS` / `LIVE_MAX_RUNS_PER_DAY` | optional caps, default 150 and 10 |
 | `GEMINI_API_KEY` | optional, as before |
 
 Generate random keys with `openssl rand -hex 24`. **Redeploy after setting them**, because env vars only apply to new deployments.
@@ -75,13 +76,13 @@ Ticks are idempotent and locked per run, so overlapping callers never double-sen
 
 ## 6. Start a live run
 
-**From the site:** load or upload the workbook, review the preview (this is the approval step), enter the run key in the Live panel, and click **Approve & start live run**. Watch emails and replies arrive in the panel.
+**From the site:** upload the workbook, review the preview, and click **Approve & start live run** in the Live panel. The confirm dialog is the approval step. Watch emails and replies arrive in the panel.
 
 **From the API** (this is what the prof's script can call):
 
 ```bash
-curl -s -F file=@guests.xlsx -F mode=live -H "X-Live-Key: $LIVE_RUN_KEY" https://basil-and-brass-rsvp.vercel.app/api/process
-curl -s -H "content-type: application/json" -H "X-Live-Key: $LIVE_RUN_KEY" \
+curl -s -F file=@guests.xlsx -F mode=live https://basil-and-brass-rsvp.vercel.app/api/process
+curl -s -H "content-type: application/json" \
      -d '{"event":{...},"guests":[...],"mode":"live"}' https://basil-and-brass-rsvp.vercel.app/api/process
 ```
 
@@ -112,7 +113,8 @@ The response has the usual run shape plus `live.run_id`, `live.closes_at` and `l
 
 | Symptom | Fix |
 |---|---|
-| `E_LIVE_KEY` | Send the run key: form field `live_key`, JSON `live_key`, or header `X-Live-Key`. |
+| `E_LIVE_KEY` | Only if you turned on `LIVE_REQUIRE_KEY`: send the key as form field `live_key`, JSON `live_key`, or header `X-Live-Key`. |
+| `E_LIVE_DUMMY_ADDRESS` | Replace placeholder addresses (example.com, .test) with real ones. |
 | `E_LIVE_NOT_CONNECTED` | Do step 4. If you are past 7 days in Testing mode, reconnect. |
 | `E_LIVE_DISABLED` | `DATABASE_URL` is missing on Vercel. |
 | `redirect_uri_mismatch` | The URI in Google Cloud must equal `APP_URL` + `/api/auth/google/callback` exactly. |
