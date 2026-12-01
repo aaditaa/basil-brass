@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { EventInfo, OutboxEmail, RunResult } from "@/lib/types";
+import { SectionHead, StatusChip, TypeChip } from "./ui";
 
 interface LiveStatus {
   enabled: boolean;
@@ -16,14 +17,11 @@ interface LiveStatus {
 }
 type LiveRun = RunResult & { live: { status: string; window_open: boolean; started_at: string; closes_at: string; now_minute: number; sender: string | null; replies_received: number; emails_sent: number; emails_failed: number; note: string } };
 
-const card = "rounded-xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900";
-const btn = "inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50";
-const input = "rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950";
 const pill: Record<string, string> = {
-  SENT: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
-  QUEUED: "bg-stone-100 dark:bg-stone-800",
-  FAILED: "bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200",
-  SKIPPED: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
+  SENT: "chip-ok",
+  QUEUED: "chip-muted",
+  FAILED: "chip-err",
+  SKIPPED: "chip-warn",
 };
 
 export default function LivePanel({ base, deterministic, policy }: { base: { event: EventInfo; guests: { guest_id: string; name: string; email: string; vip: boolean }[] } | null; deterministic: boolean; policy: "strict" | "fill" }) {
@@ -109,52 +107,58 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
   const mmss = `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
 
   return (
-    <section className={`${card} border-emerald-300 dark:border-emerald-800`} aria-labelledby="live-h">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="live-h" className="text-lg font-semibold">
-          Live run <span className="ml-1 rounded bg-emerald-700 px-2 py-0.5 text-xs text-white">real email</span>
-        </h2>
-        <span className="text-xs text-stone-500">
+    <section className="panel panel-pad relative overflow-hidden" aria-labelledby="live-h">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionHead step="LIVE" label="Real email · your Gmail" id="live-h" title="Run it for real" />
+        <div className="flex flex-wrap items-center gap-1.5">
           {status ? (
             <>
-              Gmail: {status.mail_connected ? <strong className="text-emerald-700 dark:text-emerald-300">{status.sender}</strong> : <span className="text-rose-700 dark:text-rose-300">not connected</span>} · store: {status.store} · key {status.key_configured ? "set" : "missing"} · max {status.limits.maxGuests} guests, {status.limits.maxRunsPerDay} runs/day
+              <span className={status.mail_connected ? "chip-ok" : "chip-err"}>{status.mail_connected ? `gmail · ${status.sender}` : "gmail not connected"}</span>
+              <span className={status.store === "postgres" ? "chip-ok" : "chip-warn"}>store · {status.store}</span>
+              <span className={status.key_configured ? "chip-ok" : "chip-err"}>run key {status.key_configured ? "set" : "missing"}</span>
+              <span className="chip-muted">
+                ≤{status.limits.maxGuests} guests · {status.limits.maxRunsPerDay}/day
+              </span>
             </>
           ) : (
-            "checking…"
+            <span className="chip-muted">checking…</span>
           )}
-        </span>
+        </div>
       </div>
-      <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-        Sends invites from your Gmail to the actual addresses in the sheet, reads replies from your inbox, answers every reply in its thread, reminds on the real clock, and emails the
-        final headcount to the host when the window closes. The caterer is never contacted.
+      <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">
+        Invites go from your Gmail to the actual addresses in the sheet. Replies are read from your inbox and every one is answered in its thread. Reminders follow the real clock, and the
+        host gets the final headcount when the window closes. The caterer is never contacted.
       </p>
 
       {status && !status.mail_connected && (
-        <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
-          <p>{status.mail_reason ?? status.store_reason}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-4 rounded-md border border-warn/30 bg-warn/10 p-4 text-sm">
+          <p className="text-warn">{status.mail_reason ?? status.store_reason}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2">
-              Admin key <input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} className={input} autoComplete="off" />
+              <span className="eyebrow">Admin key</span>
+              <input type="password" value={adminKey} onChange={(e) => setAdminKey(e.target.value)} className="input w-56 py-1" autoComplete="off" />
             </label>
-            <a className={`${btn} bg-emerald-700 text-white hover:bg-emerald-800`} href={`/api/auth/google/start?key=${encodeURIComponent(adminKey)}`} aria-disabled={!adminKey}>
+            <a className="btn-primary py-1.5" href={`/api/auth/google/start?key=${encodeURIComponent(adminKey)}`} aria-disabled={!adminKey}>
               Connect Gmail
             </a>
           </div>
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
         <label className="flex items-center gap-2">
-          Run key <input type="password" value={key} onChange={(e) => setKey(e.target.value)} className={input} autoComplete="off" />
+          <span className="eyebrow">Run key</span>
+          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} className="input w-56 py-1" autoComplete="off" />
         </label>
-        <button className={`${btn} bg-emerald-700 text-white hover:bg-emerald-800`} onClick={start} disabled={busy || !base || !key || !status?.enabled}>
+        <button className="btn-primary py-1.5" onClick={start} disabled={busy || !base || !key || !status?.enabled}>
           {busy ? "Sending invites…" : "Approve & start live run"}
         </button>
-        {!base && <span className="text-xs text-stone-500">Load or upload a workbook first: its preview above is what you approve.</span>}
+        {!base && <span className="text-xs text-subtle">Load or upload a workbook first: its preview above is what you approve.</span>}
         {status?.recent_runs?.length ? (
           <label className="ml-auto flex items-center gap-2 text-xs">
-            Watch
-            <select className={input} value={runId ?? ""} onChange={(e) => (setRunId(e.target.value || null), sessionStorage.setItem("bb_live_run", e.target.value))}>
+            <span className="eyebrow">Watch</span>
+            <select className="input w-auto py-1 text-xs" value={runId ?? ""} onChange={(e) => (setRunId(e.target.value || null), sessionStorage.setItem("bb_live_run", e.target.value))}>
               <option value="">—</option>
               {status.recent_runs.map((r) => (
                 <option key={r.run_id} value={r.run_id}>
@@ -166,50 +170,77 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
         ) : null}
       </div>
       {err && (
-        <p role="alert" className="mt-2 rounded-md bg-rose-50 p-2 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+        <p role="alert" className="mt-3 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
           {err}
         </p>
       )}
 
       {live && (
-        <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <span className={`rounded px-2 py-0.5 text-xs font-semibold ${live.live.window_open ? "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-200" : "bg-emerald-700 text-white"}`}>{live.live.window_open ? `OPEN · closes in ${mmss}` : "CLOSED"}</span>
-            <span>minute {live.live.now_minute.toFixed(1)} of {live.event.rsvp_window_minutes}</span>
-            <span>{live.live.emails_sent} sent</span>
-            <span>{live.live.replies_received} replies</span>
-            {live.live.emails_failed > 0 && <span className="text-rose-700">{live.live.emails_failed} failed (retrying)</span>}
-            <span>headcount {live.headcount.total}{live.live.window_open ? " (provisional)" : ""}</span>
+        <div className="mt-6 space-y-4">
+          <div className="tiles grid-cols-2 md:grid-cols-5">
+            <div className="tile">
+              <div className="eyebrow">Window</div>
+              <div className={`mt-2 text-2xl font-light tabular-nums ${live.live.window_open ? "text-info" : "text-accent"}`}>{live.live.window_open ? mmss : "closed"}</div>
+            </div>
+            <div className="tile">
+              <div className="eyebrow">Minute</div>
+              <div className="mt-2 text-2xl font-light tabular-nums">
+                {live.live.now_minute.toFixed(1)}
+                <span className="text-sm text-subtle"> / {live.event.rsvp_window_minutes}</span>
+              </div>
+            </div>
+            <div className="tile">
+              <div className="eyebrow">Emails sent</div>
+              <div className="mt-2 text-2xl font-light tabular-nums">
+                {live.live.emails_sent}
+                {live.live.emails_failed > 0 && <span className="text-sm text-err"> · {live.live.emails_failed} retrying</span>}
+              </div>
+            </div>
+            <div className="tile">
+              <div className="eyebrow">Replies</div>
+              <div className="mt-2 text-2xl font-light tabular-nums">{live.live.replies_received}</div>
+            </div>
+            <div className="tile">
+              <div className="eyebrow">Headcount{live.live.window_open ? " · provisional" : ""}</div>
+              <div className="mt-2 text-2xl font-light tabular-nums text-accent">{live.headcount.total}</div>
+            </div>
           </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <div>
-              <h3 className="text-sm font-semibold">Emails</h3>
-              <ul className="mt-1 max-h-80 divide-y divide-stone-100 overflow-y-auto text-xs dark:divide-stone-800">
+          <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+            <div className="rounded-md border border-line">
+              <div className="eyebrow border-b border-line px-3 py-2">Emails</div>
+              <ul className="max-h-80 divide-y divide-line overflow-y-auto text-xs">
                 {live.outbox.map((o: OutboxEmail) => (
-                  <li key={o.key ?? o.id} className="flex flex-wrap items-baseline gap-2 py-1" title={o.error ?? o.body}>
-                    <span className="w-10 font-mono tabular-nums text-stone-500">m{o.at_minute}</span>
-                    <span className="w-28">{o.type}</span>
-                    <span className="font-mono">{o.subject}</span>
-                    <span className="text-stone-500">→ {o.to}</span>
-                    <span className={`ml-auto rounded px-1.5 ${pill[o.status] ?? ""}`}>{o.status}</span>
+                  <li key={o.key ?? o.id} className="flex flex-wrap items-center gap-2 px-3 py-2" title={o.error ?? o.body}>
+                    <span className="w-10 font-mono tabular-nums text-subtle">m{o.at_minute}</span>
+                    <TypeChip type={o.type} n={o.reminder_number} />
+                    <span className="min-w-0 flex-1 truncate font-mono">{o.subject}</span>
+                    <span className="hidden text-subtle xl:inline">→ {o.to}</span>
+                    <span className={pill[o.status] ?? "chip-muted"}>{o.status}</span>
                   </li>
                 ))}
               </ul>
             </div>
-            <div>
-              <h3 className="text-sm font-semibold">Guests</h3>
-              <ul className="mt-1 max-h-80 overflow-y-auto text-xs">
+            <div className="rounded-md border border-line">
+              <div className="eyebrow border-b border-line px-3 py-2">Guests</div>
+              <ul className="max-h-80 divide-y divide-line overflow-y-auto text-xs">
                 {live.guests.map((g) => (
-                  <li key={g.guest_id} className="border-t border-stone-100 py-1 dark:border-stone-800">
-                    <span className="font-mono">{g.guest_id}</span> {g.name} {g.vip ? "★" : ""} · <strong>{g.status}</strong> {g.counted ? `(${g.counted})` : ""}
-                    {g.last_reply && <div className="truncate text-stone-500">“{g.last_reply}”</div>}
+                  <li key={g.guest_id} className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-subtle">{g.guest_id}</span>
+                      <span className="truncate">{g.name}</span>
+                      {g.vip ? <span className="text-warn">★</span> : null}
+                      <span className="ml-auto">
+                        <StatusChip status={g.status} suffix={g.counted ? ` · ${g.counted}` : ""} />
+                      </span>
+                    </div>
+                    {g.last_reply && <div className="mt-1 truncate text-subtle">“{g.last_reply}”</div>}
                   </li>
                 ))}
               </ul>
             </div>
           </div>
-          <pre className="overflow-x-auto rounded-lg bg-stone-950 p-3 font-mono text-xs text-stone-100">{`${live.live.window_open ? "PROVISIONAL - sent when the window closes\n" : ""}To: ${live.host_email.to}\nSubject: ${live.host_email.subject}\n\n${live.host_email.body}`}</pre>
-          <p className="text-xs text-stone-500">{live.live.note} This page polls every 15 s and each poll also advances the run; a scheduled pinger on /api/tick keeps it moving when no one is watching.</p>
+          <pre className="code">{`${live.live.window_open ? "PROVISIONAL · sent when the window closes\n" : ""}To: ${live.host_email.to}\nSubject: ${live.host_email.subject}\n\n${live.host_email.body}`}</pre>
+          <p className="text-xs text-subtle">{live.live.note} This page polls every 15 s and each poll also advances the run; a scheduled pinger on /api/tick keeps it moving when no one is watching.</p>
         </div>
       )}
     </section>

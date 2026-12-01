@@ -1,2 +1,224 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ */
+/* Design tokens. Dark is the primary theme; light mirrors it.         */
+/* ------------------------------------------------------------------ */
+:root {
+  --bg: #f3f6f5;
+  --elev: #ffffff;
+  --elev2: #eaf0ed;
+  --line: rgba(10, 30, 24, 0.1);
+  --line-strong: rgba(10, 30, 24, 0.18);
+  --fg: #0b1512;
+  --muted: #4c5c56;
+  --subtle: #7b8984;
+  --accent: #0c9a76;
+  --accent-2: #1f7fd6;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(12, 154, 118, 0.1);
+  --ok: #0c8a69;
+  --warn: #9a6400;
+  --err: #c0392b;
+  --info: #2563c9;
+  --violet: #6a48d1;
+  --glow: rgba(12, 154, 118, 0.12);
+  --grid: rgba(10, 30, 24, 0.045);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #070b0a;
+  --elev: #0d1311;
+  --elev2: #131b18;
+  --line: rgba(255, 255, 255, 0.075);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --fg: #e6eeeb;
+  --muted: #95a39d;
+  --subtle: #5f6d67;
+  --accent: #6ee7c5;
+  --accent-2: #7cc8ff;
+  --accent-fg: #03140e;
+  --accent-soft: rgba(110, 231, 197, 0.09);
+  --ok: #6ee7c5;
+  --warn: #f2c46d;
+  --err: #ff8577;
+  --info: #84b8ff;
+  --violet: #b9a3ff;
+  --glow: rgba(46, 196, 150, 0.16);
+  --grid: rgba(255, 255, 255, 0.035);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-elev: var(--elev);
+  --color-elev2: var(--elev2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-err: var(--err);
+  --color-info: var(--info);
+  --color-violet: var(--violet);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* soft glow + hairline grid behind everything, like the reference */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 36rem at 85% -8%, var(--glow), transparent 70%),
+    radial-gradient(40rem 30rem at -10% 10%, color-mix(in srgb, var(--glow) 55%, transparent), transparent 70%),
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 120px 120px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 120px 120px;
+  mask-image: linear-gradient(to bottom, black 0%, black 55%, transparent 100%);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+@utility panel {
+    @apply rounded-lg border border-line bg-elev/85 backdrop-blur-sm;
+  }
+
+@utility panel-pad {
+    @apply p-5 sm:p-6;
+  }
+
+@utility eyebrow {
+    @apply inline-flex items-center gap-1.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted;
+  }
+
+@utility eyebrow-dot {
+    @apply inline-block h-1.5 w-1.5 rotate-45 border border-accent;
+  }
+
+@utility h-display {
+    @apply text-4xl font-light leading-[1.05] tracking-[-0.03em] sm:text-6xl;
+  }
+
+@utility h-section {
+    @apply text-xl font-light tracking-[-0.015em] sm:text-2xl;
+  }
+
+@utility grad {
+    background: linear-gradient(95deg, var(--accent) 10%, var(--accent-2) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+@utility btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+@utility btn-primary {
+    @apply btn bg-accent text-accent-fg hover:brightness-110;
+  }
+
+@utility btn-ghost {
+    @apply btn border border-line-strong bg-transparent text-fg hover:bg-elev2;
+  }
+
+@utility btn-quiet {
+    @apply btn px-2.5 text-muted hover:bg-elev2 hover:text-fg;
+  }
+
+@utility btn-icon {
+    @apply btn h-9 w-9 border border-line-strong p-0 text-muted hover:bg-elev2 hover:text-fg;
+  }
+
+@utility input {
+    @apply w-full rounded-md border border-line-strong bg-bg/60 px-2.5 py-1.5 text-sm text-fg placeholder:text-subtle focus:outline-none focus-visible:border-accent focus-visible:ring-1 focus-visible:ring-accent/60;
+  }
+
+@utility seg {
+    @apply inline-flex items-stretch overflow-hidden rounded-md border border-line-strong;
+  }
+
+@utility seg-item {
+  &[aria-selected="true"], &[aria-current="page"] {
+    @apply bg-elev2 text-fg;
+  }
+    @apply px-3.5 py-1.5 text-[13px] text-muted transition-colors hover:bg-elev2 hover:text-fg focus:outline-none focus-visible:bg-elev2 [&+&]:border-l [&+&]:border-line-strong;
+  }
+
+@utility chip {
+    @apply inline-flex items-center gap-1 rounded-[4px] border border-line bg-elev2 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] whitespace-nowrap;
+  }
+
+@utility chip-ok {
+    @apply chip border-ok/30 bg-ok/10 text-ok;
+  }
+
+@utility chip-warn {
+    @apply chip border-warn/30 bg-warn/10 text-warn;
+  }
+
+@utility chip-err {
+    @apply chip border-err/30 bg-err/10 text-err;
+  }
+
+@utility chip-info {
+    @apply chip border-info/30 bg-info/10 text-info;
+  }
+
+@utility chip-violet {
+    @apply chip border-violet/30 bg-violet/10 text-violet;
+  }
+
+@utility chip-muted {
+    @apply chip text-muted;
+  }
+
+@utility tiles {
+    @apply grid gap-px overflow-hidden rounded-lg border border-line bg-line;
+  }
+
+@utility tile {
+    @apply bg-elev p-4;
+  }
+
+@utility code {
+    @apply overflow-x-auto rounded-md border border-line bg-bg p-4 font-mono text-[12.5px] leading-relaxed text-fg;
+  }
+
+@utility table-x {
+  & thead { @apply font-mono text-[10.5px] uppercase tracking-[0.12em] text-subtle; }
+  & th { @apply py-2 pr-3 font-medium; }
+  & td { @apply border-t border-line py-2 pr-3 align-top; }
+    @apply w-full text-left text-sm;
+  }
+
+@utility link {
+    @apply inline-flex items-center gap-1 text-accent hover:underline underline-offset-4;
+  }
+
+@media print {
+  body::before {
+    display: none;
+  }
+  .panel {
+    backdrop-filter: none;
+    background: white;
+  }
+}

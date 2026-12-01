@@ -2,9 +2,10 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { finalizeSeating } from "@/lib/lifecycle";
-import { generateReplies, REPLY_POOL } from "@/lib/replygen";
+import { generateReplies } from "@/lib/replygen";
 import type { ErrorResult, Issue, OutboxEmail, RunResult } from "@/lib/types";
 import LivePanel from "./LivePanel";
+import { Eyebrow, SectionHead, StatusChip, TypeChip } from "./ui";
 
 type Tab = "upload" | "json" | "sample";
 interface SimReply {
@@ -13,35 +14,8 @@ interface SimReply {
   text: string;
   at_minute: number;
 }
-type GuestLite = { guest_id: string; name: string; email: string; vip: boolean | string };
-
-const card = "rounded-xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900";
-const btn =
-  "inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50";
-const btnPrimary = `${btn} bg-emerald-700 text-white hover:bg-emerald-800`;
-const btnGhost = `${btn} border border-stone-300 hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800`;
-const input = "w-full rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500";
 
 const QUICK = ["yes, bringing my wife, she's vegetarian", "maybe", "please stop emailing me", "Sorry, can't make it", "haan aa raha hoon, 2 log", "Count me in, Jain food please", "yes +2"];
-
-const statusColor: Record<string, string> = {
-  ATTENDING: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
-  DECLINED: "bg-stone-200 text-stone-800 dark:bg-stone-800 dark:text-stone-200",
-  WAITLISTED: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
-  NO_REPLY: "bg-rose-100 text-rose-900 dark:bg-rose-900/40 dark:text-rose-200",
-};
-
-const typeColor: Record<string, string> = {
-  INVITE: "text-sky-700 dark:text-sky-300",
-  REMINDER: "text-indigo-700 dark:text-indigo-300",
-  CLARIFICATION: "text-violet-700 dark:text-violet-300",
-  WAITLIST: "text-amber-700 dark:text-amber-300",
-  ACKNOWLEDGEMENT: "text-teal-700 dark:text-teal-300",
-  CONFIRMATION: "text-emerald-700 dark:text-emerald-300",
-  ESCALATION: "text-rose-700 dark:text-rose-300 font-semibold",
-  HEADCOUNT: "text-emerald-700 dark:text-emerald-300 font-semibold",
-  ERROR: "text-rose-700 dark:text-rose-300 font-semibold",
-};
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("sample");
@@ -187,14 +161,15 @@ export default function App() {
     setApproved(true);
   };
 
+  const maxCap = run ? Math.max(run.event.venue_capacity, (view?.guests ?? []).reduce((s, g) => s + (g.requested_attendance ? g.party_size : 0), 0) + 5, 20) : 20;
+
   return (
     <div className="space-y-6">
-      <section className={card} aria-labelledby="in-h">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="in-h" className="text-lg font-semibold">
-            1. Event workbook
-          </h2>
-          <div role="tablist" aria-label="Input method" className="flex gap-1 rounded-lg bg-stone-100 p-1 dark:bg-stone-800">
+      {/* ---------------- 01 workbook ---------------- */}
+      <section id="workbook" className="panel panel-pad scroll-mt-24" aria-labelledby="in-h">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <SectionHead step="01" label="Event workbook" id="in-h" title="Load the guest list" />
+          <div role="tablist" aria-label="Input method" className="seg">
             {(
               [
                 ["sample", "Sample event"],
@@ -202,24 +177,29 @@ export default function App() {
                 ["json", "Paste JSON"],
               ] as [Tab, string][]
             ).map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`${btn} ${tab === k ? "bg-white shadow dark:bg-stone-950" : ""}`}>
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="seg-item">
                 {label}
               </button>
             ))}
           </div>
         </div>
 
-        <div className="mt-4">
+        <div className="mt-6">
           {tab === "sample" && (
-            <div className="flex flex-wrap items-center gap-3">
-              <button className={btnPrimary} onClick={runSample} disabled={loading}>
-                {loading ? "Running…" : "Load sample event"}
-              </button>
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- file download from an API route */}
-              <a className={btnGhost} href="/api/sample">
-                Download sample .xlsx
-              </a>
-              <span className="text-sm text-stone-600 dark:text-stone-400">12 guests, 3 VIPs, 12 replies: plus-ones, a clarification, an opt-out, Hinglish, a silent VIP and a late reply. Runs the full 45-minute window in one request.</span>
+            <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
+              <p className="max-w-2xl text-sm leading-relaxed text-muted">
+                12 guests, 3 VIPs and 12 replies: plus-ones, a clarification, an opt-out, Hinglish, a silent VIP and a late reply. The full 45-minute window runs in one request, in about two seconds.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button className="btn-primary" onClick={runSample} disabled={loading}>
+                  {loading ? "Running…" : "Load sample event"}
+                  <Arrow />
+                </button>
+                {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- file download from an API route */}
+                <a className="btn-ghost" href="/api/sample">
+                  Download sample .xlsx
+                </a>
+              </div>
             </div>
           )}
           {tab === "upload" && (
@@ -235,31 +215,31 @@ export default function App() {
                 const f = e.dataTransfer.files?.[0];
                 if (f) uploadFile(f);
               }}
-              className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-8 text-center ${drag ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30" : "border-stone-300 dark:border-stone-700"}`}
+              className={`flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center transition-colors ${drag ? "border-accent bg-accent-soft" : "border-line-strong"}`}
             >
-              <p className="font-medium">Drop an .xlsx or .csv here</p>
-              <p className="text-sm text-stone-600 dark:text-stone-400">Sheets: Guests (guest_id, name, email, vip) and Event (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes)</p>
+              <Eyebrow>.xlsx · .csv · up to 5 MB</Eyebrow>
+              <p className="text-lg font-light">Drop the event workbook here</p>
+              <p className="max-w-xl text-xs text-muted">
+                Sheets: <span className="font-mono">Guests</span> (guest_id, name, email, vip) and <span className="font-mono">Event</span> (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes)
+              </p>
               <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,text/csv" className="sr-only" id="file" onChange={(e) => e.target.files?.[0] && uploadFile(e.target.files[0])} />
-              <label htmlFor="file" className={btnPrimary} tabIndex={0} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileRef.current?.click()}>
+              <label htmlFor="file" className="btn-primary cursor-pointer" tabIndex={0} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileRef.current?.click()}>
                 {loading ? "Processing…" : "Choose file"}
               </label>
-              {replies.length > 0 && <p className="text-xs text-stone-500">The {replies.length} simulated replies below will be sent with the file.</p>}
+              {replies.length > 0 && <p className="text-xs text-subtle">The {replies.length} simulated replies below will be sent with the file.</p>}
             </div>
           )}
           {tab === "json" && (
-            <div className="space-y-2">
-              <label htmlFor="json" className="text-sm font-medium">
-                POST body ({"{ event, guests, replies }"} or {"{ file_base64 }"})
+            <div className="space-y-3">
+              <label htmlFor="json" className="eyebrow">
+                POST body · {"{ event, guests, replies }"} or {"{ file_base64 }"}
               </label>
-              <textarea id="json" value={jsonText} onChange={(e) => setJsonText(e.target.value)} rows={10} className={`${input} font-mono text-xs`} placeholder='{"event": {...}, "guests": [...], "replies": [...]}' />
+              <textarea id="json" value={jsonText} onChange={(e) => setJsonText(e.target.value)} rows={10} className="input font-mono text-xs" placeholder='{"event": {...}, "guests": [...], "replies": [...]}' />
               <div className="flex gap-2">
-                <button className={btnPrimary} onClick={runJson} disabled={loading || !jsonText.trim()}>
+                <button className="btn-primary" onClick={runJson} disabled={loading || !jsonText.trim()}>
                   Run
                 </button>
-                <button
-                  className={btnGhost}
-                  onClick={async () => setJsonText(JSON.stringify(await (await fetch("/api/example")).json(), null, 2))}
-                >
+                <button className="btn-ghost" onClick={async () => setJsonText(JSON.stringify(await (await fetch("/api/example")).json(), null, 2))}>
                   Insert example
                 </button>
               </div>
@@ -267,118 +247,117 @@ export default function App() {
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-stone-200 pt-3 text-sm dark:border-stone-800">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={deterministic} onChange={(e) => setDeterministic(e.target.checked)} /> Deterministic (rules only, skip Gemini)
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-4 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 text-muted">
+            <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--accent)]" checked={deterministic} onChange={(e) => setDeterministic(e.target.checked)} /> Deterministic: rules only, skip Gemini
           </label>
-          <label className="flex items-center gap-2">
+          <label className="flex items-center gap-2 text-muted">
             Seating
-            <select value={policy} onChange={(e) => setPolicy(e.target.value as "strict" | "fill")} className={`${input} w-auto`}>
+            <select value={policy} onChange={(e) => setPolicy(e.target.value as "strict" | "fill")} className="input w-auto py-1">
               <option value="strict">strict priority</option>
               <option value="fill">fill gaps</option>
             </select>
           </label>
+          {loading && (
+            <span role="status" className="ml-auto inline-flex items-center gap-2 font-mono text-xs text-accent">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" /> simulating the RSVP window…
+            </span>
+          )}
         </div>
-        {loading && (
-          <p role="status" className="mt-3 animate-pulse text-sm text-emerald-700 dark:text-emerald-300">
-            Simulating the RSVP window…
-          </p>
-        )}
         {netError && (
-          <p role="alert" className="mt-3 rounded-md bg-rose-50 p-2 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+          <p role="alert" className="mt-4 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
             {netError}
           </p>
         )}
       </section>
 
+      {/* ---------------- validation ---------------- */}
       {issues.length > 0 && (
-        <section className={`${card} ${failure ? "border-rose-300 dark:border-rose-800" : ""}`} aria-labelledby="val-h">
-          <h2 id="val-h" className="text-lg font-semibold">
-            Validation {failure ? <span className="ml-2 rounded bg-rose-600 px-2 py-0.5 text-xs text-white">{failure.error_code}</span> : null}
-          </h2>
-          {failure && <p className="mt-1 text-sm">{failure.message} No guest was emailed; the host gets the error email below.</p>}
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-stone-500">
+        <section className={`panel panel-pad ${failure ? "border-err/40" : ""}`} aria-labelledby="val-h">
+          <div className="flex flex-wrap items-center gap-3">
+            <SectionHead step={failure ? "!!" : "··"} label={failure ? "Workbook rejected" : "Validation notes"} id="val-h" title={failure ? failure.message : `${issues.length} note${issues.length > 1 ? "s" : ""} on this run`} />
+            {failure && <span className="chip-err">{failure.error_code}</span>}
+          </div>
+          {failure && <p className="mt-2 text-sm text-muted">No guest was emailed. The host gets the error email below.</p>}
+          <div className="mt-4 overflow-x-auto">
+            <table className="table-x">
+              <thead>
                 <tr>
-                  <th className="py-1 pr-3">Code</th>
-                  <th className="pr-3">Sheet</th>
-                  <th className="pr-3">Row</th>
-                  <th className="pr-3">Column</th>
+                  <th>Code</th>
+                  <th>Sheet</th>
+                  <th>Row</th>
+                  <th>Column</th>
                   <th>Problem</th>
                 </tr>
               </thead>
               <tbody>
                 {issues.map((i, n) => (
-                  <tr key={n} className="border-t border-stone-100 dark:border-stone-800">
-                    <td className={`py-1 pr-3 font-mono text-xs ${i.code.startsWith("E_") ? "text-rose-700 dark:text-rose-300" : "text-amber-700 dark:text-amber-300"}`}>{i.code}</td>
-                    <td className="pr-3">{i.sheet ?? "–"}</td>
-                    <td className="pr-3">{i.row ?? "–"}</td>
-                    <td className="pr-3 font-mono text-xs">{i.column ?? "–"}</td>
+                  <tr key={n}>
+                    <td>
+                      <span className={i.code.startsWith("E_") ? "chip-err" : "chip-warn"}>{i.code}</span>
+                    </td>
+                    <td className="text-muted">{i.sheet ?? "–"}</td>
+                    <td className="font-mono text-xs text-muted">{i.row ?? "–"}</td>
+                    <td className="font-mono text-xs text-muted">{i.column ?? "–"}</td>
                     <td>{i.message}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {failure?.host_email && (
-            <pre className="mt-3 overflow-x-auto rounded-lg bg-stone-950 p-3 font-mono text-xs text-stone-100">
-              {`To: ${failure.host_email.to ?? "(host email unknown)"}\nSubject: ${failure.host_email.subject}\n\n${failure.host_email.body}`}
-            </pre>
-          )}
+          {failure?.host_email && <pre className="code mt-4">{`To: ${failure.host_email.to ?? "(host email unknown)"}\nSubject: ${failure.host_email.subject}\n\n${failure.host_email.body}`}</pre>}
         </section>
       )}
 
+      {/* ---------------- 02 reply simulator ---------------- */}
       {run && (
-        <section className={card} aria-labelledby="sim-h">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="sim-h" className="text-lg font-semibold">
-              2. Reply simulator
-            </h2>
+        <section className="panel panel-pad" aria-labelledby="sim-h">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <SectionHead step="02" label="Reply simulator" id="sim-h" title="What guests wrote back" />
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <label className="flex items-center gap-1">
-                Seed
-                <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value) || 0)} className={`${input} w-20`} />
+              <label className="flex items-center gap-2 text-muted">
+                <span className="eyebrow">Seed</span>
+                <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value) || 0)} className="input w-20 py-1" />
               </label>
-              <button className={btnGhost} onClick={generate}>
-                Generate replies
+              <button className="btn-ghost py-1.5" onClick={generate}>
+                Generate
               </button>
-              <button className={btnGhost} onClick={() => setReplies((r) => [...r, { key: keyRef.current++, guest_id: run.guests[0]?.guest_id ?? "", text: "", at_minute: 5 }])}>
-                Add reply
+              <button className="btn-ghost py-1.5" onClick={() => setReplies((r) => [...r, { key: keyRef.current++, guest_id: run.guests[0]?.guest_id ?? "", text: "", at_minute: 5 }])}>
+                + Reply
               </button>
-              <button className={btnGhost} onClick={() => setReplies([])}>
+              <button className="btn-quiet py-1.5" onClick={() => setReplies([])}>
                 Clear
               </button>
-              <button className={btnPrimary} onClick={replay} disabled={loading}>
+              <button className="btn-primary py-1.5" onClick={replay} disabled={loading}>
                 {loading ? "Replaying…" : "Replay window"}
               </button>
             </div>
           </div>
-          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-            Type what guests wrote back and the minute it arrived (window: {run.event.rsvp_window_minutes} min, reminders at {run.event.reminder_gap_minutes} and {run.event.reminder_gap_minutes * 2}). Leave a guest out to keep them silent.
+          <p className="mt-3 text-sm text-muted">
+            Window {run.event.rsvp_window_minutes} min · reminders at m{run.event.reminder_gap_minutes} and m{run.event.reminder_gap_minutes * 2}. Leave a guest out to keep them silent.
           </p>
-          <div className="mt-2 flex flex-wrap gap-1" aria-label="Quick reply phrases">
-            {QUICK.concat(REPLY_POOL.unclear.slice(1, 2)).map((q) => (
-              <span key={q} className="rounded-full bg-stone-100 px-2 py-0.5 text-xs dark:bg-stone-800">
+          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Example phrases">
+            {QUICK.map((q) => (
+              <span key={q} className="chip-muted normal-case tracking-normal">
                 {q}
               </span>
             ))}
           </div>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase text-stone-500">
+          <div className="mt-4 overflow-x-auto">
+            <table className="table-x">
+              <thead>
                 <tr>
-                  <th className="py-1 pr-2">Guest</th>
-                  <th className="pr-2">Reply</th>
-                  <th className="w-24 pr-2">Minute</th>
+                  <th className="w-64">Guest</th>
+                  <th>Reply</th>
+                  <th className="w-24">Minute</th>
                   <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
                 {replies.map((r) => (
-                  <tr key={r.key} className="border-t border-stone-100 dark:border-stone-800">
-                    <td className="py-1 pr-2">
-                      <select aria-label="Guest" value={r.guest_id} onChange={(e) => setReplies((l) => l.map((x) => (x.key === r.key ? { ...x, guest_id: e.target.value } : x)))} className={input}>
+                  <tr key={r.key}>
+                    <td>
+                      <select aria-label="Guest" value={r.guest_id} onChange={(e) => setReplies((l) => l.map((x) => (x.key === r.key ? { ...x, guest_id: e.target.value } : x)))} className="input py-1">
                         {run.guests.map((g) => (
                           <option key={g.guest_id} value={g.guest_id}>
                             {g.guest_id} {g.name}
@@ -388,14 +367,14 @@ export default function App() {
                         {!run.guests.some((g) => g.guest_id === r.guest_id) && <option value={r.guest_id}>{r.guest_id} (unknown)</option>}
                       </select>
                     </td>
-                    <td className="pr-2">
-                      <input aria-label="Reply text" list="quick" value={r.text} onChange={(e) => setReplies((l) => l.map((x) => (x.key === r.key ? { ...x, text: e.target.value } : x)))} className={input} />
-                    </td>
-                    <td className="pr-2">
-                      <input aria-label="Minute" type="number" min={0} value={r.at_minute} onChange={(e) => setReplies((l) => l.map((x) => (x.key === r.key ? { ...x, at_minute: Number(e.target.value) } : x)))} className={input} />
+                    <td>
+                      <input aria-label="Reply text" list="quick" value={r.text} onChange={(e) => setReplies((l) => l.map((x) => (x.key === r.key ? { ...x, text: e.target.value } : x)))} className="input py-1" />
                     </td>
                     <td>
-                      <button aria-label="Remove reply" className={`${btn} text-rose-700`} onClick={() => setReplies((l) => l.filter((x) => x.key !== r.key))}>
+                      <input aria-label="Minute" type="number" min={0} value={r.at_minute} onChange={(e) => setReplies((l) => l.map((x) => (x.key === r.key ? { ...x, at_minute: Number(e.target.value) } : x)))} className="input py-1 font-mono" />
+                    </td>
+                    <td>
+                      <button aria-label="Remove reply" className="btn-quiet h-8 w-8 p-0 hover:text-err" onClick={() => setReplies((l) => l.filter((x) => x.key !== r.key))}>
                         ✕
                       </button>
                     </td>
@@ -414,70 +393,63 @@ export default function App() {
 
       {run && view && (
         <>
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Headcount summary">
-            {(
-              [
-                ["Headcount", view.headcount.total, "text-emerald-700 dark:text-emerald-300"],
-                ["Attending", view.headcount.attending, ""],
-                ["Declined", view.headcount.declined, ""],
-                ["Waitlisted", view.headcount.waitlisted, "text-amber-700 dark:text-amber-300"],
-                ["No reply", view.headcount.no_reply, "text-rose-700 dark:text-rose-300"],
-                ["Seats free", view.headcount.seats_free, ""],
-              ] as [string, number, string][]
-            ).map(([l, n, c]) => (
-              <div key={l} className={card}>
-                <div className="text-xs uppercase tracking-wide text-stone-500">{l}</div>
-                <div className={`text-3xl font-semibold tabular-nums ${c}`}>{n}</div>
-              </div>
-            ))}
-          </section>
-
-          <section className={card} aria-labelledby="cap-h">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="cap-h" className="text-lg font-semibold">
-                Venue capacity: <span className="tabular-nums">{capacity}</span>
-                {view.preview && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">preview: re-seated in your browser</span>}
-              </h2>
-              <span className="text-sm text-stone-500">
-                AI: {run.meta.ai_used ? `${run.meta.provider} · ${run.meta.model}` : `rules only${run.meta.fallback_reason ? ` (${run.meta.fallback_reason})` : ""}`} · rules {run.meta.rules_hits} / model {run.meta.model_hits} · {run.meta.duration_ms} ms · ~${run.meta.cost_usd_estimate.toFixed(5)}
+          {/* ---------------- 03 headcount ---------------- */}
+          <section aria-label="Headcount summary" className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <SectionHead step="03" label="Result" title={<>Final headcount <span className="grad">{view.headcount.total}</span></>} />
+              <span className="font-mono text-[11px] text-subtle">
+                {run.meta.ai_used ? `${run.meta.provider} · ${run.meta.model}` : `rules only${run.meta.fallback_reason ? ` · ${run.meta.fallback_reason}` : ""}`} · rules {run.meta.rules_hits} / model {run.meta.model_hits} · {run.meta.duration_ms} ms
               </span>
             </div>
-            <input
-              aria-label="Venue capacity"
-              type="range"
-              min={1}
-              max={Math.max(run.event.venue_capacity, view.guests.reduce((s, g) => s + (g.requested_attendance ? g.party_size : 0), 0) + 5, 20)}
-              value={capacity ?? run.event.venue_capacity}
-              onChange={(e) => setCapacity(Number(e.target.value))}
-              className="mt-3 w-full accent-emerald-700"
-            />
+            <div className="tiles grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+              {(
+                [
+                  ["Seats used", view.headcount.total, "text-accent"],
+                  ["Attending", view.headcount.attending, ""],
+                  ["Declined", view.headcount.declined, ""],
+                  ["Waitlisted", view.headcount.waitlisted, "text-warn"],
+                  ["No reply", view.headcount.no_reply, "text-err"],
+                  ["Seats free", view.headcount.seats_free, ""],
+                ] as [string, number, string][]
+              ).map(([l, n, c]) => (
+                <div key={l} className="tile">
+                  <div className="eyebrow">{l}</div>
+                  <div className={`mt-2 text-4xl font-light tabular-nums tracking-tight ${c}`}>{n}</div>
+                </div>
+              ))}
+            </div>
+            <div className="panel flex flex-wrap items-center gap-4 px-5 py-4">
+              <label htmlFor="cap" className="eyebrow shrink-0">
+                Venue capacity
+              </label>
+              <input id="cap" type="range" min={1} max={maxCap} value={capacity ?? run.event.venue_capacity} onChange={(e) => setCapacity(Number(e.target.value))} className="min-w-40 flex-1 accent-[var(--accent)]" />
+              <span className="font-mono text-sm tabular-nums">{capacity}</span>
+              {view.preview && <span className="chip-warn">preview · re-seated in browser</span>}
+            </div>
           </section>
 
           {view.escalations.length > 0 && (
-            <section className="rounded-xl border-2 border-rose-400 bg-rose-50 p-4 dark:border-rose-700 dark:bg-rose-950/40" aria-labelledby="esc-h">
-              <h2 id="esc-h" className="text-lg font-semibold text-rose-800 dark:text-rose-200">
-                Escalations ({view.escalations.length})
-              </h2>
-              <ul className="mt-2 space-y-2">
+            <section className="panel panel-pad border-err/40 bg-err/[0.06]" aria-labelledby="esc-h">
+              <SectionHead step="!!" label={`Escalations · ${view.escalations.length}`} id="esc-h" title="VIPs who never replied" />
+              <ul className="mt-4 grid gap-3 md:grid-cols-2">
                 {view.escalations.map((e) => (
-                  <li key={e.guest_id}>
-                    <div className="font-mono text-sm font-semibold text-rose-800 dark:text-rose-200">{e.subject}</div>
-                    <pre className="whitespace-pre-wrap font-sans text-sm text-rose-900 dark:text-rose-100">{e.body}</pre>
+                  <li key={e.guest_id} className="rounded-md border border-err/25 bg-bg/60 p-4">
+                    <div className="font-mono text-xs font-medium text-err">{e.subject}</div>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{e.body}</p>
                   </li>
                 ))}
               </ul>
             </section>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section className={card} aria-labelledby="host-h">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="host-h" className="text-lg font-semibold">
-                  3. Host headcount email
-                </h2>
+          <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+            {/* ---------------- 04 host email ---------------- */}
+            <section className="panel panel-pad" aria-labelledby="host-h">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <SectionHead step="04" label="Host email · review gate" id="host-h" title="Headcount to the host" />
                 <div className="flex gap-2">
                   <button
-                    className={btnGhost}
+                    className="btn-ghost py-1.5"
                     onClick={async () => {
                       await navigator.clipboard.writeText(view.host_email.body);
                       setCopied(true);
@@ -486,70 +458,59 @@ export default function App() {
                   >
                     {copied ? "Copied" : "Copy"}
                   </button>
-                  <button className={btnPrimary} onClick={approve} disabled={approved}>
-                    {approved ? "Approved · sent (simulated)" : "Approve & send"}
+                  <button className="btn-primary py-1.5" onClick={approve} disabled={approved}>
+                    {approved ? "Approved · sent" : "Approve & send"}
                   </button>
                 </div>
               </div>
-              <p className="mt-1 text-xs text-stone-500">
-                Review gate: nothing in the outbox is marked sent until you approve. The system never emails the caterer: forward this to them yourself.
-              </p>
-              <pre className="mt-3 overflow-x-auto rounded-lg bg-stone-950 p-3 font-mono text-sm leading-relaxed text-stone-100">
-                {`To: ${view.host_email.to}\nSubject: ${view.host_email.subject}\n\n${view.host_email.body}`}
-              </pre>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button className={btnGhost} onClick={() => exportRun("eml")}>
-                  .eml
-                </button>
-                <button className={btnGhost} onClick={() => exportRun("xlsx")}>
-                  .xlsx
-                </button>
-                <button className={btnGhost} onClick={() => exportRun("csv")}>
-                  .csv
-                </button>
-                <button className={btnGhost} onClick={() => exportRun("json")}>
-                  .json
-                </button>
-                <button className={btnGhost} onClick={() => window.print()}>
+              <p className="mt-3 text-xs text-subtle">Nothing in the outbox is marked sent until you approve. The caterer is never emailed: forward this to them yourself.</p>
+              <pre className="code mt-4">{`To: ${view.host_email.to}\nSubject: ${view.host_email.subject}\n\n${view.host_email.body}`}</pre>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {(["eml", "xlsx", "csv", "json"] as const).map((f) => (
+                  <button key={f} className="btn-ghost py-1.5 font-mono text-xs" onClick={() => exportRun(f)}>
+                    .{f}
+                  </button>
+                ))}
+                <button className="btn-quiet py-1.5 text-xs" onClick={() => window.print()}>
                   Print run sheet
                 </button>
               </div>
             </section>
 
-            <section className={card} aria-labelledby="tl-h">
-              <h2 id="tl-h" className="text-lg font-semibold">
-                Timeline
-              </h2>
-              <ol className="mt-3 max-h-[28rem] space-y-1 overflow-y-auto border-l-2 border-stone-200 pl-4 text-sm dark:border-stone-700">
+            {/* ---------------- timeline ---------------- */}
+            <section className="panel panel-pad" aria-labelledby="tl-h">
+              <SectionHead step="05" label="Timeline" id="tl-h" title="Minute by minute" />
+              <ol className="relative mt-5 max-h-[30rem] space-y-2.5 overflow-y-auto border-l border-line pl-5 text-sm">
                 {run.timeline.map((t, i) => (
                   <li key={i} className="relative">
-                    <span className={`absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full ${t.event.startsWith("REMINDER") ? "bg-indigo-500" : t.event.startsWith("CLARIF") ? "bg-violet-500" : t.event.startsWith("ESCAL") ? "bg-rose-600" : t.event.includes("CLOSED") || t.event.includes("HOST") ? "bg-emerald-600" : "bg-stone-400"}`} />
-                    <span className="font-mono text-xs tabular-nums text-stone-500">m{String(t.at_minute).padStart(2, "0")}</span> <span className="font-medium">{t.event}</span>
-                    {t.count !== undefined && <span className="text-stone-500"> · {t.count}</span>}
-                    {t.guest_id && <span className="text-stone-500"> · {t.guest_id}</span>}
-                    {t.detail && <span className="text-stone-500"> · {t.detail}</span>}
+                    <span
+                      className={`absolute -left-[1.6rem] top-1.5 h-2 w-2 rotate-45 border ${t.event.startsWith("REMINDER") ? "border-info bg-info/30" : t.event.startsWith("CLARIF") ? "border-violet bg-violet/30" : t.event.startsWith("ESCAL") ? "border-err bg-err/40" : t.event.includes("CLOSED") || t.event.includes("HOST") ? "border-accent bg-accent" : "border-line-strong bg-elev"}`}
+                    />
+                    <span className="font-mono text-[11px] tabular-nums text-subtle">m{String(t.at_minute).padStart(2, "0")}</span> <span className="font-medium">{t.event.replace(/_/g, " ").toLowerCase()}</span>
+                    {t.count !== undefined && <span className="text-muted"> · {t.count}</span>}
+                    {t.guest_id && <span className="font-mono text-xs text-muted"> · {t.guest_id}</span>}
+                    {t.detail && <span className="text-subtle"> · {t.detail}</span>}
                   </li>
                 ))}
               </ol>
             </section>
           </div>
 
-          <section className={card} aria-labelledby="ob-h">
-            <h2 id="ob-h" className="text-lg font-semibold">
-              Outbox ({outbox.length}) <span className="text-sm font-normal text-stone-500">· {approved ? "sent (simulated)" : "drafts pending approval; click to edit"}</span>
-            </h2>
-            <ul className="mt-3 divide-y divide-stone-100 dark:divide-stone-800">
+          {/* ---------------- outbox ---------------- */}
+          <section className="panel panel-pad" aria-labelledby="ob-h">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <SectionHead step="06" label={`Outbox · ${outbox.length}`} id="ob-h" title="Every email the agent drafted" />
+              <span className={approved ? "chip-ok" : "chip-muted"}>{approved ? "sent (simulated)" : "drafts · click to edit"}</span>
+            </div>
+            <ul className="mt-4 divide-y divide-line border-y border-line">
               {outbox.map((m) => (
-                <li key={m.id} className="py-1.5">
-                  <button className="flex w-full flex-wrap items-baseline gap-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500" onClick={() => setOpenMail(openMail === m.id ? null : m.id)} aria-expanded={openMail === m.id}>
-                    <span className="w-10 font-mono text-xs tabular-nums text-stone-500">m{m.at_minute}</span>
-                    <span className={`w-28 text-xs ${typeColor[m.type]}`}>
-                      {m.type}
-                      {m.reminder_number ? ` ${m.reminder_number}` : ""}
-                    </span>
-                    <span className="font-mono text-xs">{m.subject}</span>
-                    <span className="text-xs text-stone-500">→ {m.to}</span>
-                    <span className={`ml-auto rounded px-1.5 text-[10px] ${m.status === "SIMULATED_SENT" ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200" : "bg-stone-100 dark:bg-stone-800"}`}>{m.status === "SIMULATED_SENT" ? "sent" : "draft"}</span>
+                <li key={m.id}>
+                  <button className="flex w-full flex-wrap items-center gap-3 py-2.5 text-left text-sm hover:bg-elev2/60 focus:outline-none focus-visible:bg-elev2" onClick={() => setOpenMail(openMail === m.id ? null : m.id)} aria-expanded={openMail === m.id}>
+                    <span className="w-10 font-mono text-[11px] tabular-nums text-subtle">m{m.at_minute}</span>
+                    <TypeChip type={m.type} n={m.reminder_number} />
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs">{m.subject}</span>
+                    <span className="hidden text-xs text-subtle md:inline">→ {m.to}</span>
+                    <span className={m.status === "SIMULATED_SENT" ? "chip-ok" : "chip-muted"}>{m.status === "SIMULATED_SENT" ? "sent" : "draft"}</span>
                   </button>
                   {openMail === m.id && (
                     <textarea
@@ -558,7 +519,7 @@ export default function App() {
                       readOnly={approved || m.type === "HEADCOUNT" || m.type === "ESCALATION"}
                       onChange={(e) => setOutbox((o) => o.map((x) => (x.id === m.id ? { ...x, body: e.target.value } : x)))}
                       rows={8}
-                      className={`${input} mt-2 font-mono text-xs`}
+                      className="input mb-3 font-mono text-xs"
                     />
                   )}
                 </li>
@@ -566,44 +527,42 @@ export default function App() {
             </ul>
           </section>
 
-          <section className={`${card} print:border-0 print:shadow-none`} aria-labelledby="rs-h" id="run-sheet">
-            <h2 id="rs-h" className="text-lg font-semibold">
-              Run sheet · {run.event.event_name} ({run.event.event_id})
-            </h2>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-stone-500">
+          {/* ---------------- run sheet ---------------- */}
+          <section className="panel panel-pad" aria-labelledby="rs-h" id="run-sheet">
+            <SectionHead step="07" label="Run sheet" id="rs-h" title={`${run.event.event_name} · ${run.event.event_id}`} />
+            <div className="mt-4 overflow-x-auto">
+              <table className="table-x">
+                <thead>
                   <tr>
-                    <th className="py-1 pr-3">Guest</th>
-                    <th className="pr-3">Status</th>
-                    <th className="pr-3">Seats</th>
-                    <th className="pr-3">Dietary</th>
-                    <th className="pr-3">Reminders</th>
-                    <th className="pr-3">By</th>
+                    <th>Guest</th>
+                    <th>Status</th>
+                    <th>Seats</th>
+                    <th>Dietary</th>
+                    <th>Reminders</th>
+                    <th>By</th>
                     <th>Last reply</th>
                   </tr>
                 </thead>
                 <tbody>
                   {view.guests.map((g) => (
-                    <tr key={g.guest_id} className="border-t border-stone-100 align-top dark:border-stone-800">
-                      <td className="py-1 pr-3">
-                        <span className="font-mono text-xs">{g.guest_id}</span> {g.name} {g.vip && <span title="VIP" className="text-amber-600">★</span>}
-                        {g.opted_out && <span className="ml-1 text-xs text-stone-500">(opted out)</span>}
+                    <tr key={g.guest_id}>
+                      <td>
+                        <span className="font-mono text-xs text-subtle">{g.guest_id}</span> {g.name} {g.vip && <span title="VIP" className="text-warn">★</span>}
+                        {g.opted_out && <span className="ml-1 text-xs text-subtle">(opted out)</span>}
                       </td>
-                      <td className="pr-3">
-                        <span className={`rounded px-1.5 py-0.5 text-xs ${statusColor[g.status]}`}>
-                          {g.status}
-                          {g.waitlist_position ? ` #${g.waitlist_position}` : ""}
-                        </span>
+                      <td>
+                        <StatusChip status={g.status} suffix={g.waitlist_position ? ` #${g.waitlist_position}` : ""} />
                       </td>
-                      <td className="pr-3 tabular-nums">{g.counted}</td>
-                      <td className="pr-3 text-xs">{g.dietary.join(", ") || "–"}</td>
-                      <td className="pr-3 tabular-nums">
+                      <td className="font-mono tabular-nums">{g.counted}</td>
+                      <td>
+                        <div className="flex flex-wrap gap-1">{g.dietary.length ? g.dietary.map((d) => <span key={d} className="chip-info">{d.replace(/_/g, " ")}</span>) : <span className="text-subtle">–</span>}</div>
+                      </td>
+                      <td className="font-mono text-xs tabular-nums text-muted">
                         {g.reminders_sent}
                         {g.clarification_sent ? " +clarify" : ""}
                       </td>
-                      <td className="pr-3 text-xs">{g.classified_by ?? "–"}</td>
-                      <td className="max-w-xs truncate text-xs text-stone-600 dark:text-stone-400" title={g.last_reply ?? ""}>
+                      <td>{g.classified_by ? <span className={g.classified_by === "model" ? "chip-violet" : "chip-muted"}>{g.classified_by}</span> : <span className="text-subtle">–</span>}</td>
+                      <td className="max-w-xs truncate text-xs text-muted" title={g.last_reply ?? ""}>
                         {g.last_reply ?? "–"}
                       </td>
                     </tr>
@@ -611,8 +570,17 @@ export default function App() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-3 text-sm">
-              <strong>Dietary:</strong> {view.dietary.length ? view.dietary.map((d) => `${d.code} ${d.count}`).join(" · ") : "none recorded"}
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+              <span className="eyebrow">Dietary</span>
+              {view.dietary.length ? (
+                view.dietary.map((d) => (
+                  <span key={d.code} className="chip-info">
+                    {d.code.replace(/_/g, " ")} · {d.count}
+                  </span>
+                ))
+              ) : (
+                <span className="text-subtle">none recorded</span>
+              )}
             </div>
           </section>
         </>
@@ -621,12 +589,18 @@ export default function App() {
       <LivePanel base={base} deterministic={deterministic} policy={policy} />
 
       {!run && !failure && !loading && (
-        <p className="text-center text-sm text-stone-500">
-          Start with <strong>Load sample event</strong> to see the whole loop in one click, or upload your own workbook.
+        <p className="text-center text-sm text-subtle">
+          Start with <span className="text-fg">Load sample event</span> to see the whole loop in one click, or upload your own workbook.
         </p>
       )}
     </div>
   );
 }
 
-export type { GuestLite };
+function Arrow() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M3 8h10M9 4l4 4-4 4" />
+    </svg>
+  );
+}
