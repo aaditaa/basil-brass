@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { EventInfo, OutboxEmail, RunResult } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { EventInfo, Issue, OutboxEmail, RunResult } from "@/lib/types";
 import { SectionHead, StatusChip, TypeChip } from "./ui";
 import { isDummyAddress } from "@/lib/addresses";
 
@@ -26,8 +26,48 @@ const pill: Record<string, string> = {
   SKIPPED: "chip-warn",
 };
 
-export default function LivePanel({ base, deterministic, policy }: { base: { event: EventInfo; guests: { guest_id: string; name: string; email: string; vip: boolean }[] } | null; deterministic: boolean; policy: "strict" | "fill" }) {
+type Sheet = { event: EventInfo; guests: { guest_id: string; name: string; email: string; vip: boolean }[] };
+
+export default function LivePanel({ base: demoBase, deterministic, policy }: { base: Sheet | null; deterministic: boolean; policy: "strict" | "fill" }) {
   const [status, setStatus] = useState<LiveStatus | null>(null);
+  // the live run's own workbook, separate from the demo above
+  const [sheet, setSheet] = useState<(Sheet & { source: string; warnings: Issue[] }) | null>(null);
+  const [sheetErrors, setSheetErrors] = useState<{ message: string; issues: Issue[] } | null>(null);
+  const [loadingSheet, setLoadingSheet] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const base: Sheet | null = sheet;
+
+  // validate only: a deterministic preview parses and checks the file; nothing is emailed
+  const loadLiveFile = async (f: File) => {
+    setLoadingSheet(true);
+    setSheetErrors(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      fd.append("deterministic", "true");
+      const res = await fetch("/api/process", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!j.ok) {
+        setSheet(null);
+        setSheetErrors({ message: `${j.error_code}: ${j.message}`, issues: j.errors ?? [] });
+        return;
+      }
+      setSheet({
+        source: f.name,
+        event: j.event,
+        guests: j.guests.map((g: Sheet["guests"][number]) => ({ guest_id: g.guest_id, name: g.name, email: g.email, vip: g.vip })),
+        warnings: j.warnings ?? [],
+      });
+      setLive(null);
+      setRunId(null);
+    } catch (e) {
+      setSheetErrors({ message: (e as Error).message, issues: [] });
+    } finally {
+      setLoadingSheet(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
   const [key, setKey] = useState("");
   // host email for the live run; starts as the sheet's value, editable here
   const [host, setHost] = useState("");
@@ -128,7 +168,7 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
   const realGuests = base ? base.guests.filter((g) => /@.+\./.test(g.email) && !isDummyAddress(g.email)).length : 0;
   const checks: [boolean, string, string][] = [
     [Boolean(status?.mail_connected && status?.store !== "unavailable"), "Gmail connected", status?.mail_connected ? `Sends as ${status.sender}` : status?.mail_reason ?? "checking…"],
-    [Boolean(base), "Workbook loaded", base ? `${base.event.event_id} · ${realGuests} guest${realGuests === 1 ? "" : "s"} to email · window ${base.event.rsvp_window_minutes} min` : "Upload your workbook above (it previews first)"],
+    [Boolean(base), "Workbook loaded", base ? `${base.event.event_id} · ${realGuests} guest${realGuests === 1 ? "" : "s"} to email · window ${base.event.rsvp_window_minutes} min` : "Upload it in step 01 above"],
     [Boolean(base) && hostValid && dummies.length === 0, "Real addresses only", !base ? "Checked after upload" : !hostValid ? "Enter a valid host email below" : dummies.length ? `Replace placeholder: ${dummies.slice(0, 3).join(", ")}${dummies.length > 3 ? "…" : ""}` : `Host report goes to ${host.trim()}`],
     ...(status?.key_required ? ([[Boolean(key), "Run key entered", key ? "Will be checked by the server" : "The LIVE_RUN_KEY you set in Vercel"]] as [boolean, string, string][]) : []),
   ];
@@ -162,6 +202,94 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
         host gets the final headcount when the window closes. The caterer is never contacted.
       </p>
 
+      {/* ---------- the live run's own workbook ---------- */}
+      <div className="mt-5">
+        <div className="eyebrow mb-2">
+          <span className="text-accent">01</span> Upload the workbook for this live run
+        </div>
+        {!sheet ? (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDrag(true);
+            }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDrag(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f) loadLiveFile(f);
+            }}
+            className={`flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-8 text-center transition-colors ${drag ? "border-accent bg-accent-soft" : "border-line-strong"}`}
+          >
+            <p className="font-light">Drop the real guest list here (.xlsx or .csv)</p>
+            <p className="text-xs text-muted">It is only checked at this step. Nothing is emailed until you approve below.</p>
+            <input ref={fileRef} id="live-file" type="file" accept=".xlsx,.xls,.csv,text/csv" className="sr-only" onChange={(e) => e.target.files?.[0] && loadLiveFile(e.target.files[0])} />
+            <div className="mt-1 flex flex-wrap justify-center gap-2">
+              <label htmlFor="live-file" className="btn-primary cursor-pointer py-1.5" tabIndex={0} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileRef.current?.click()}>
+                {loadingSheet ? "Checking…" : "Choose workbook"}
+              </label>
+              {demoBase && (
+                <button className="btn-ghost py-1.5" onClick={() => setSheet({ ...demoBase, source: "workbook from the preview above", warnings: [] })}>
+                  Use the workbook from the preview above
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-line">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-3 text-sm">
+              <span className="font-medium">{sheet.event.event_name}</span>
+              <span className="chip-muted">{sheet.event.event_id}</span>
+              <span className="text-xs text-muted">
+                capacity {sheet.event.venue_capacity} · reminders every {sheet.event.reminder_gap_minutes} min · window {sheet.event.rsvp_window_minutes} min
+              </span>
+              <span className="ml-auto text-xs text-subtle">{sheet.source}</span>
+              <button className="btn-quiet py-1 text-xs" onClick={() => setSheet(null)}>
+                Replace
+              </button>
+            </div>
+            <ul className="max-h-56 divide-y divide-line overflow-y-auto text-xs">
+              {sheet.guests.map((g) => {
+                const bad = !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(g.email);
+                const dummy = !bad && isDummyAddress(g.email);
+                return (
+                  <li key={g.guest_id} className="flex flex-wrap items-center gap-2 px-4 py-2">
+                    <span className="w-14 font-mono text-subtle">{g.guest_id}</span>
+                    <span className="min-w-32">{g.name}</span>
+                    {g.vip && <span className="chip-warn">VIP</span>}
+                    <span className={`ml-auto font-mono ${bad || dummy ? "text-err" : "text-muted"}`}>{g.email || "(no email)"}</span>
+                    {bad ? <span className="chip-err">not emailed</span> : dummy ? <span className="chip-err">placeholder</span> : <span className="chip-ok">will be invited</span>}
+                  </li>
+                );
+              })}
+            </ul>
+            {sheet.warnings.length > 0 && (
+              <div className="border-t border-line px-4 py-2 text-xs text-warn">
+                {sheet.warnings.length} note{sheet.warnings.length > 1 ? "s" : ""}: {sheet.warnings.slice(0, 3).map((w) => w.message).join(" · ")}
+                {sheet.warnings.length > 3 ? " …" : ""}
+              </div>
+            )}
+          </div>
+        )}
+        {sheetErrors && (
+          <div role="alert" className="mt-3 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
+            <p>{sheetErrors.message}</p>
+            {sheetErrors.issues.length > 1 && (
+              <ul className="mt-1 list-inside list-disc text-xs">
+                {sheetErrors.issues.map((i, n) => (
+                  <li key={n}>
+                    {i.sheet ? `${i.sheet} ` : ""}
+                    {i.row ? `row ${i.row} ` : ""}
+                    {i.column ? `· ${i.column} ` : ""}— {i.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+
       {status && !status.mail_connected && (
         <div className="mt-4 rounded-md border border-warn/30 bg-warn/10 p-4 text-sm">
           <p className="text-warn">{status.mail_reason ?? status.store_reason}</p>
@@ -177,7 +305,10 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
         </div>
       )}
 
-      <div className={`mt-5 tiles grid-cols-1 sm:grid-cols-2 ${checks.length > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+      <div className="eyebrow mb-2 mt-6">
+        <span className="text-accent">02</span> Check and approve
+      </div>
+      <div className={`tiles grid-cols-1 sm:grid-cols-2 ${checks.length > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         {checks.map(([ok, title, detail]) => (
           <div key={title} className="tile py-3">
             <div className="flex items-center gap-2 text-sm">

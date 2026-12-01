@@ -266,7 +266,7 @@ export default function App() {
         </div>
         <p className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-info/25 bg-info/[0.07] px-3 py-2 text-xs text-muted">
           <span className="chip-info">preview</span>
-          Loading or uploading here only simulates the run, so nothing is emailed. To send real email to the addresses in your sheet, use
+          This section is a demo: loading or uploading here only simulates the run, so nothing is emailed. To email the real addresses in your sheet, upload it in
           <a href="#live" className="link">
             Live run ↓
           </a>
