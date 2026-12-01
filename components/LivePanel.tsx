@@ -29,6 +29,12 @@ const pill: Record<string, string> = {
 export default function LivePanel({ base, deterministic, policy }: { base: { event: EventInfo; guests: { guest_id: string; name: string; email: string; vip: boolean }[] } | null; deterministic: boolean; policy: "strict" | "fill" }) {
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const [key, setKey] = useState("");
+  // host email for the live run; starts as the sheet's value, editable here
+  const [host, setHost] = useState("");
+  const sheetHost = base?.event.host_email ?? "";
+  useEffect(() => setHost(sheetHost), [sheetHost]);
+  const hostValid = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(host.trim());
+  const liveBase = base ? { ...base, event: { ...base.event, host_email: host.trim() } } : null;
   const [adminKey, setAdminKey] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
   const [live, setLive] = useState<LiveRun | null>(null);
@@ -82,7 +88,7 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
   const start = async () => {
     if (!base) return;
     const real = base.guests.filter((g) => /@/.test(g.email)).length;
-    if (!window.confirm(`Send REAL emails from ${status?.sender ?? "the connected Gmail"} to ${real} guest address(es) in this sheet, and the final headcount to ${base.event.host_email}?`)) return;
+    if (!window.confirm(`Send REAL emails from ${status?.sender ?? "the connected Gmail"} to ${real} guest address(es) in this sheet, and the final headcount to ${host.trim()}?`)) return;
     setBusy(true);
     setErr(null);
     try {
@@ -90,7 +96,7 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
       const res = await fetch("/api/process", {
         method: "POST",
         headers: { "content-type": "application/json", ...(key ? { "x-live-key": key } : {}) },
-        body: JSON.stringify({ ...base, mode: "live", deterministic, seating_policy: policy }),
+        body: JSON.stringify({ ...liveBase, mode: "live", deterministic, seating_policy: policy }),
       });
       const j = await res.json();
       if (!j.ok) throw new Error(`${j.error_code}: ${j.message}`);
@@ -105,12 +111,12 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
     }
   };
 
-  const dummies = base ? [base.event.host_email, ...base.guests.map((g) => g.email)].filter((e) => /@/.test(e) && isDummyAddress(e)) : [];
+  const dummies = liveBase ? [liveBase.event.host_email, ...liveBase.guests.map((g) => g.email)].filter((e) => /@/.test(e) && isDummyAddress(e)) : [];
   const realGuests = base ? base.guests.filter((g) => /@.+\./.test(g.email) && !isDummyAddress(g.email)).length : 0;
   const checks: [boolean, string, string][] = [
     [Boolean(status?.mail_connected && status?.store === "postgres"), "Gmail connected", status?.mail_connected ? `Sends as ${status.sender}` : status?.mail_reason ?? "checking…"],
     [Boolean(base), "Workbook loaded", base ? `${base.event.event_id} · ${realGuests} guest${realGuests === 1 ? "" : "s"} to email · window ${base.event.rsvp_window_minutes} min` : "Upload your workbook above (it previews first)"],
-    [Boolean(base) && dummies.length === 0, "Real addresses only", !base ? "Checked after upload" : dummies.length ? `Replace placeholder: ${dummies.slice(0, 3).join(", ")}${dummies.length > 3 ? "…" : ""}` : `Host report goes to ${base.event.host_email}`],
+    [Boolean(base) && hostValid && dummies.length === 0, "Real addresses only", !base ? "Checked after upload" : !hostValid ? "Enter a valid host email below" : dummies.length ? `Replace placeholder: ${dummies.slice(0, 3).join(", ")}${dummies.length > 3 ? "…" : ""}` : `Host report goes to ${host.trim()}`],
     ...(status?.key_required ? ([[Boolean(key), "Run key entered", key ? "Will be checked by the server" : "The LIVE_RUN_KEY you set in Vercel"]] as [boolean, string, string][]) : []),
   ];
   const ready = Boolean(status?.enabled) && checks.every(([ok]) => ok);
@@ -171,6 +177,19 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
+        {base && (
+          <label className="flex items-center gap-2">
+            <span className="eyebrow">Host email</span>
+            <input
+              type="email"
+              value={host}
+              onChange={(e) => setHost(e.target.value)}
+              className={`input w-72 py-1 ${hostValid && !isDummyAddress(host.trim()) ? "" : "border-err/60"}`}
+              aria-describedby="host-help"
+              autoComplete="email"
+            />
+          </label>
+        )}
         {status?.key_required && (
           <label className="flex items-center gap-2">
             <span className="eyebrow">Run key</span>
@@ -181,6 +200,11 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
           {busy ? "Sending invites…" : "Approve & start live run"}
         </button>
         {!ready && !busy && <span className="text-xs text-subtle">Fix the ✕ items above to enable sending.</span>}
+        {base && host.trim() !== sheetHost && (
+          <span id="host-help" className="w-full text-xs text-subtle">
+            Overrides the sheet&apos;s host_email ({sheetHost}) for this live run only.
+          </span>
+        )}
         {status?.recent_runs?.length ? (
           <label className="ml-auto flex items-center gap-2 text-xs">
             <span className="eyebrow">Watch</span>
