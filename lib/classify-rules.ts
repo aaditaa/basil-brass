@@ -107,6 +107,7 @@ const UNCLEAR_HI = ["शायद", "पता नहीं", "देखते �
 /** phrases that contain decline-looking words but are not declines */
 const NEUTRALISE = [
   /\bno (worries|problem|issues?|doubt|question)\b/g,
+  /\b(never|can'?t|cannot|couldn'?t|wouldn'?t|won'?t|how could i) (ever )?say no\b/g,
   /\bnot a problem\b/g,
   /\bcan'?t wait\b/g,
   /\bcannot wait\b/g,
@@ -149,6 +150,8 @@ const ATTEND = [
   /\bsure\b/,
   /\bcount (me|us) in\b/,
   /\bcount on (me|us)\b/,
+  /\bput (me|us) down\b/,
+  /\b(never|can'?t|cannot|couldn'?t|wouldn'?t|won'?t|how could i) (ever )?say no\b/,
   /\b(i'?ll|i will|we'?ll|we will|shall) (definitely |surely |certainly )?(be there|attend|come|join|make it|be joining|be attending)\b/,
   /\b(will|would|'d) (love|be happy|be delighted|be glad|like) to (come|attend|join|be there)\b/,
   /\b(love|happy|glad|delighted|pleased|thrilled) to (come|attend|join|be there|accept)\b/,
@@ -428,7 +431,10 @@ export function classifyRules(text: string): Verdict {
     };
   }
   if (decline) {
-    return { ...base, intent: "DECLINED", plus_ones: 0, confidence: 0.9, rationale: "Clear decline.", settled: true, hedge: false };
+    // a longer reply whose only decline signal is a bare "no"/"can't" goes to the model
+    const strongWord = DECLINE.slice(3).some((re) => has(neutral, re) && !/can'\?t/.test(re.source)) || DECLINE_HI.some((h) => t.includes(h));
+    const weakOnly = !strongWord && t.trim().split(/\s+/).length > 8;
+    return { ...base, intent: "DECLINED", plus_ones: 0, confidence: weakOnly ? 0.6 : 0.9, rationale: weakOnly ? "Only a bare 'no' found in a longer reply." : "Clear decline.", settled: !weakOnly, hedge: false };
   }
   if (po.found && plus > 0) {
     // "me and my wife", "bringing my husband" - attendance implied

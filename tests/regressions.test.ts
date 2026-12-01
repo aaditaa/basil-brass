@@ -42,9 +42,17 @@ describe("classifier regressions", () => {
     ["Yes for 2", "ATTENDING", 1],
     ["Yes, coming with my wife and son", "ATTENDING", 2],
     ["we'll be 2 adults and 1 child", "ATTENDING", 2],
+    ["Ha, you know I never say no to Basil & Brass dinners. Put me down.", "ATTENDING", 0],
   ])("%s -> %s (+%i)", (text, intent, plus) => {
     const v = classifyRules(text);
     expect([v.intent, v.plus_ones]).toEqual([intent, plus]);
+  });
+
+  it("a long reply with only a bare 'no' is left for the model", () => {
+    const v = classifyRules("Thanks for the invite, but no, I have a family function that evening in Nashik");
+    expect(v.intent).toBe("DECLINED");
+    const w = classifyRules("Honestly the dates are tricky, no idea what my week looks like then");
+    expect(w.settled).toBe(false);
   });
 
   it("does not count negated dietary terms", () => {
