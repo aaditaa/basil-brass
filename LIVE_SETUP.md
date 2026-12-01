@@ -87,6 +87,8 @@ curl -s -H "content-type: application/json" -H "X-Live-Key: $LIVE_RUN_KEY" \
 
 The response has the usual run shape plus `live.run_id`, `live.closes_at` and `live.status_url`. `GET /api/runs/<run_id>` returns the current state, provisional until the window closes and then final. Each call to it also advances the run.
 
+> **Real addresses only.** A live run is refused (`E_LIVE_DUMMY_ADDRESS`) if the host email or any guest email uses a reserved placeholder domain such as `example.com`, `.test` or `.invalid`, because those can never receive mail. Uploading on the page only builds a preview; nothing is sent until you click **Approve & start live run**.
+
 ## What gets sent
 
 | When | To | Email |

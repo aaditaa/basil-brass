@@ -9,6 +9,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { classifyReplies, writeCopy } from "../ai/provider";
 import { runLifecycle, type LifecycleOutput } from "../lifecycle";
 import { normalizeEmail } from "../normalize";
+import { isDummyAddress } from "../addresses";
 import { VERSION, type EventInfo, type Guest, type OutboxEmail, type ReplyInput, type RunResult, type Verdict } from "../types";
 import { getMailer, type IncomingMail } from "./mailer";
 import { getStore, storeUsable, type InboundReply, type LiveRun, type SentEmail } from "./store";
@@ -25,7 +26,7 @@ export const limits = () => ({
 
 export class LiveError extends Error {
   constructor(
-    public code: "E_LIVE_DISABLED" | "E_LIVE_KEY" | "E_LIVE_NOT_CONNECTED" | "E_LIVE_LIMIT" | "E_NOT_FOUND",
+    public code: "E_LIVE_DISABLED" | "E_LIVE_KEY" | "E_LIVE_NOT_CONNECTED" | "E_LIVE_LIMIT" | "E_LIVE_DUMMY_ADDRESS" | "E_NOT_FOUND",
     message: string,
     public status = 400,
   ) {
@@ -82,6 +83,17 @@ export async function startLiveRun(input: { event: EventInfo; guests: Guest[]; d
   const mail = await getMailer().status();
   if (!mail.connected) throw new LiveError("E_LIVE_NOT_CONNECTED", `Cannot send real email: ${mail.reason}`);
   const lim = limits();
+  // live mode sends real mail only: placeholder addresses would bounce or go nowhere
+  const dummies = [
+    ...(isDummyAddress(input.event.host_email) ? [`host_email ${input.event.host_email}`] : []),
+    ...input.guests.filter((g) => g.invitable !== false && isDummyAddress(g.email)).map((g) => `${g.guest_id} ${g.email}`),
+  ];
+  if (dummies.length) {
+    throw new LiveError(
+      "E_LIVE_DUMMY_ADDRESS",
+      `Live runs send real email, so every address must be real. Replace these placeholder addresses in the workbook (example.com, .test, .invalid are reserved and can never receive mail): ${dummies.slice(0, 8).join(", ")}${dummies.length > 8 ? ` and ${dummies.length - 8} more` : ""}.`,
+    );
+  }
   const invitable = input.guests.filter((g) => g.invitable !== false).length;
   if (invitable > lim.maxGuests) throw new LiveError("E_LIVE_LIMIT", `Live runs are capped at ${lim.maxGuests} emailable guests (this list has ${invitable}). Raise LIVE_MAX_GUESTS to change it.`);
   const store = getStore();

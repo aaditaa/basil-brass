@@ -51,7 +51,7 @@ Next.js 15 (App Router) · TypeScript strict · Tailwind CSS 4 · ExcelJS · Zod
 npm install
 cp .env.example .env.local   # then put your key in .env.local
 npm run dev                  # http://localhost:3000
-npm test                     # 148 tests
+npm test                     # 149 tests
 npm run build
 npm run samples              # regenerates /samples
 npm run selftest -- http://localhost:3000

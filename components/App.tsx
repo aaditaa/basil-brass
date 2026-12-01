@@ -264,6 +264,13 @@ export default function App() {
             </span>
           )}
         </div>
+        <p className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-info/25 bg-info/[0.07] px-3 py-2 text-xs text-muted">
+          <span className="chip-info">preview</span>
+          Loading or uploading here only simulates the run, so nothing is emailed. To send real email to the addresses in your sheet, use
+          <a href="#live" className="link">
+            Live run ↓
+          </a>
+        </p>
         {netError && (
           <p role="alert" className="mt-4 rounded-md border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
             {netError}

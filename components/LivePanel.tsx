@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { EventInfo, OutboxEmail, RunResult } from "@/lib/types";
 import { SectionHead, StatusChip, TypeChip } from "./ui";
+import { isDummyAddress } from "@/lib/addresses";
 
 interface LiveStatus {
   enabled: boolean;
@@ -103,11 +104,21 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
     }
   };
 
+  const dummies = base ? [base.event.host_email, ...base.guests.map((g) => g.email)].filter((e) => /@/.test(e) && isDummyAddress(e)) : [];
+  const realGuests = base ? base.guests.filter((g) => /@.+\./.test(g.email) && !isDummyAddress(g.email)).length : 0;
+  const checks: [boolean, string, string][] = [
+    [Boolean(status?.mail_connected && status?.store === "postgres"), "Gmail connected", status?.mail_connected ? `Sends as ${status.sender}` : status?.mail_reason ?? "checking…"],
+    [Boolean(base), "Workbook loaded", base ? `${base.event.event_id} · ${realGuests} guest${realGuests === 1 ? "" : "s"} to email · window ${base.event.rsvp_window_minutes} min` : "Upload your workbook above (it previews first)"],
+    [Boolean(base) && dummies.length === 0, "Real addresses only", !base ? "Checked after upload" : dummies.length ? `Replace placeholder: ${dummies.slice(0, 3).join(", ")}${dummies.length > 3 ? "…" : ""}` : `Host report goes to ${base.event.host_email}`],
+    [Boolean(key), "Run key entered", key ? "Will be checked by the server" : "The LIVE_RUN_KEY you set in Vercel"],
+  ];
+  const ready = Boolean(status?.enabled) && checks.every(([ok]) => ok);
+
   const remaining = live ? Math.max(0, Date.parse(live.live.closes_at) - now) : 0;
   const mmss = `${Math.floor(remaining / 60000)}:${String(Math.floor((remaining % 60000) / 1000)).padStart(2, "0")}`;
 
   return (
-    <section className="panel panel-pad relative overflow-hidden" aria-labelledby="live-h">
+    <section id="live" className="panel panel-pad relative scroll-mt-24 overflow-hidden" aria-labelledby="live-h">
       <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <SectionHead step="LIVE" label="Real email · your Gmail" id="live-h" title="Run it for real" />
@@ -146,15 +157,27 @@ export default function LivePanel({ base, deterministic, policy }: { base: { eve
         </div>
       )}
 
+      <div className="mt-5 tiles grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        {checks.map(([ok, title, detail]) => (
+          <div key={title} className="tile py-3">
+            <div className="flex items-center gap-2 text-sm">
+              <span className={ok ? "text-accent" : "text-err"}>{ok ? "✓" : "✕"}</span>
+              <span>{title}</span>
+            </div>
+            <div className="mt-1 text-xs leading-snug text-muted">{detail}</div>
+          </div>
+        ))}
+      </div>
+
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
         <label className="flex items-center gap-2">
           <span className="eyebrow">Run key</span>
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} className="input w-56 py-1" autoComplete="off" />
         </label>
-        <button className="btn-primary py-1.5" onClick={start} disabled={busy || !base || !key || !status?.enabled}>
+        <button className="btn-primary py-1.5" onClick={start} disabled={busy || !ready}>
           {busy ? "Sending invites…" : "Approve & start live run"}
         </button>
-        {!base && <span className="text-xs text-subtle">Load or upload a workbook first: its preview above is what you approve.</span>}
+        {!ready && !busy && <span className="text-xs text-subtle">Fix the ✕ items above to enable sending.</span>}
         {status?.recent_runs?.length ? (
           <label className="ml-auto flex items-center gap-2 text-xs">
             <span className="eyebrow">Watch</span>
