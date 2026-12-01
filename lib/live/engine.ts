@@ -53,6 +53,15 @@ export async function liveStatus() {
   return {
     enabled: Boolean(process.env.LIVE_RUN_KEY?.trim()) && s.ok && mail.connected,
     key_configured: Boolean(process.env.LIVE_RUN_KEY?.trim()),
+    // presence only, never values
+    config: {
+      LIVE_RUN_KEY: Boolean(process.env.LIVE_RUN_KEY?.trim()),
+      ADMIN_KEY: Boolean(process.env.ADMIN_KEY?.trim()),
+      GOOGLE_CLIENT_ID: Boolean(process.env.GOOGLE_CLIENT_ID?.trim()),
+      GOOGLE_CLIENT_SECRET: Boolean(process.env.GOOGLE_CLIENT_SECRET?.trim()),
+      DATABASE_URL: Boolean(process.env.DATABASE_URL?.trim()),
+      APP_URL: process.env.APP_URL?.trim() || null,
+    },
     store: s.ok ? getStore().kind : "unavailable",
     store_reason: s.reason,
     mailer: getMailer().kind,
