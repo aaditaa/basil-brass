@@ -121,15 +121,23 @@ export async function exchangeCode(code: string, redirectUri: string) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ code, client_id: cfg.id, client_secret: cfg.secret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
   });
-  const j = (await res.json()) as { access_token?: string; refresh_token?: string; error?: string; error_description?: string };
+  const j = (await res.json()) as { access_token?: string; refresh_token?: string; scope?: string; error?: string; error_description?: string };
   if (!res.ok || !j.access_token) throw new Error(`Google token exchange failed: ${j.error_description ?? j.error ?? res.status}`);
   return j;
 }
 
 export async function gmailProfile(accessToken: string): Promise<string> {
   const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { authorization: `Bearer ${accessToken}` } });
-  const j = (await res.json()) as { emailAddress?: string };
-  if (!res.ok || !j.emailAddress) throw new Error(`Gmail profile failed (${res.status})`);
+  const j = (await res.json()) as { emailAddress?: string; error?: { message?: string } };
+  if (!res.ok || !j.emailAddress) {
+    const why = j.error?.message ?? "";
+    const hint = /has not been used|is disabled|SERVICE_DISABLED/i.test(why)
+      ? " Enable the Gmail API for this Google Cloud project (APIs & Services -> Library -> Gmail API -> Enable), wait a minute, and connect again."
+      : /insufficient|scope/i.test(why)
+        ? " Reconnect and tick BOTH permissions (send email, and view your email messages)."
+        : "";
+    throw new Error(`Gmail refused to share the account address (${res.status}): ${why.slice(0, 200)}${hint}`);
+  }
   return j.emailAddress.toLowerCase();
 }
 

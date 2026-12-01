@@ -1,5 +1,5 @@
 import { errorJson, withApi } from "@/lib/http";
-import { exchangeCode, gmailProfile } from "@/lib/live/mailer";
+import { GMAIL_SCOPES, exchangeCode, gmailProfile } from "@/lib/live/mailer";
 import { getStore, storeUsable } from "@/lib/live/store";
 import { redirectUri, signState } from "@/lib/live/oauth";
 
@@ -18,7 +18,17 @@ export const GET = withApi(async (req: Request) => {
   if (!su.ok) return errorJson(503, "E_NOT_CONFIGURED", su.reason!);
   const tok = await exchangeCode(code, redirectUri(req));
   if (!tok.refresh_token) return errorJson(400, "E_OAUTH", "Google did not return a refresh token. Remove the app's access at myaccount.google.com/permissions and connect again.");
-  const address = await gmailProfile(tok.access_token!);
+  const granted = (tok.scope ?? "").split(/\s+/);
+  const missing = GMAIL_SCOPES.filter((s) => !granted.includes(s));
+  if (tok.scope && missing.length) {
+    return errorJson(400, "E_OAUTH_SCOPES", `Google granted only part of the access. Missing: ${missing.map((s) => s.split("/").pop()).join(", ")}. Open the connect link again and tick BOTH boxes: "Send email on your behalf" and "View your email messages and settings". The agent needs to read replies to answer them.`);
+  }
+  let address: string;
+  try {
+    address = await gmailProfile(tok.access_token!);
+  } catch (e) {
+    return errorJson(400, "E_GMAIL_PROFILE", (e as Error).message);
+  }
   const store = getStore();
   await store.setSetting("gmail_refresh_token", tok.refresh_token);
   await store.setSetting("gmail_address", address);
