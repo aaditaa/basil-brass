@@ -7,6 +7,8 @@ const TIMEOUT_MS = 12_000;
 /** whole call, all models included - stays well inside the 60 s function limit */
 const TOTAL_BUDGET_MS = 40_000;
 
+/** per warm instance: the first thinking setting each model accepted */
+const acceptedLevel = new Map<string, number>();
 type Thinking = { thinkingBudget?: number; thinkingLevel?: ThinkingLevel } | null;
 /** Lowest reasoning effort first; 2.x models take a token budget, 3.x a level. null = model default. */
 export function thinkingLadder(model: string): Thinking[] {
@@ -65,7 +67,7 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
   for (const model of chain) {
     // MINIMAL -> LOW -> model default, stepping down only when the model rejects the setting
     const levels = thinkingLadder(model);
-    let level = 0;
+    let level = Math.min(acceptedLevel.get(model) ?? 0, levels.length - 1);
     for (let attempt = 0; attempt < 5; attempt++) {
       const left = deadline - Date.now();
       if (left < 2_000) break;
@@ -106,6 +108,7 @@ export async function callGeminiJson(prompt: string, schema: object, opts: { tem
         }
         if (/thinking/i.test(msg) && statusOf(e) === 400 && level < levels.length - 1) {
           level++; // model rejects this thinking setting: try the next one down
+          acceptedLevel.set(model, level); // remember, so later calls skip the rejected setting
           continue;
         }
         if (isNotFound(e)) break; // next model in chain
